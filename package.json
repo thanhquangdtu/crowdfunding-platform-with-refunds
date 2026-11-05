@@ -1,0 +1,23 @@
+{
+  "name": "crowdfunding-platform-with-refunds",
+  "version": "1.0.0",
+  "description": "Crowdfunding Platform with Refunds - Web3 DApp using Solidity 0.8.x, Remix IDE Web, Ganache, and React",
+  "scripts": {
+    "remixd": "remixd -s . --remix-ide https://remix.ethereum.org",
+    "remixd:npx": "npx @remix-project/remixd -s . --remix-ide https://remix.ethereum.org"
+  },
+  "keywords": [
+    "solidity",
+    "crowdfunding",
+    "remix-ide",
+    "ganache",
+    "ethereum",
+    "web3"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@remix-project/remixd": "^0.6.45"
+  }
+}
+

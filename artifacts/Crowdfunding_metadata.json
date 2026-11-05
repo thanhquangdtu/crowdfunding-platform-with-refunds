@@ -1,0 +1,499 @@
+{
+	"compiler": {
+		"version": "0.8.34+commit.80d5c536"
+	},
+	"language": "Solidity",
+	"output": {
+		"abi": [
+			{
+				"inputs": [],
+				"stateMutability": "nonpayable",
+				"type": "constructor"
+			},
+			{
+				"inputs": [],
+				"name": "AlreadyWithdrawn",
+				"type": "error"
+			},
+			{
+				"inputs": [],
+				"name": "CampaignEnded",
+				"type": "error"
+			},
+			{
+				"inputs": [],
+				"name": "CampaignNotEnded",
+				"type": "error"
+			},
+			{
+				"inputs": [],
+				"name": "CampaignNotFound",
+				"type": "error"
+			},
+			{
+				"inputs": [],
+				"name": "GoalAlreadyReached",
+				"type": "error"
+			},
+			{
+				"inputs": [],
+				"name": "GoalNotReached",
+				"type": "error"
+			},
+			{
+				"inputs": [],
+				"name": "InvalidDeadline",
+				"type": "error"
+			},
+			{
+				"inputs": [],
+				"name": "InvalidGoal",
+				"type": "error"
+			},
+			{
+				"inputs": [],
+				"name": "NoContributionToRefund",
+				"type": "error"
+			},
+			{
+				"inputs": [],
+				"name": "NotCreator",
+				"type": "error"
+			},
+			{
+				"inputs": [],
+				"name": "ReentrancyGuardReentrantCall",
+				"type": "error"
+			},
+			{
+				"inputs": [],
+				"name": "TransferFailed",
+				"type": "error"
+			},
+			{
+				"inputs": [],
+				"name": "ZeroContribution",
+				"type": "error"
+			},
+			{
+				"anonymous": false,
+				"inputs": [
+					{
+						"indexed": true,
+						"internalType": "uint256",
+						"name": "campaignId",
+						"type": "uint256"
+					},
+					{
+						"indexed": true,
+						"internalType": "address",
+						"name": "creator",
+						"type": "address"
+					},
+					{
+						"indexed": false,
+						"internalType": "uint256",
+						"name": "goal",
+						"type": "uint256"
+					},
+					{
+						"indexed": false,
+						"internalType": "uint256",
+						"name": "deadline",
+						"type": "uint256"
+					}
+				],
+				"name": "CampaignCreated",
+				"type": "event"
+			},
+			{
+				"anonymous": false,
+				"inputs": [
+					{
+						"indexed": true,
+						"internalType": "uint256",
+						"name": "campaignId",
+						"type": "uint256"
+					},
+					{
+						"indexed": true,
+						"internalType": "address",
+						"name": "backer",
+						"type": "address"
+					},
+					{
+						"indexed": false,
+						"internalType": "uint256",
+						"name": "amount",
+						"type": "uint256"
+					}
+				],
+				"name": "Contributed",
+				"type": "event"
+			},
+			{
+				"anonymous": false,
+				"inputs": [
+					{
+						"indexed": true,
+						"internalType": "uint256",
+						"name": "campaignId",
+						"type": "uint256"
+					},
+					{
+						"indexed": true,
+						"internalType": "address",
+						"name": "creator",
+						"type": "address"
+					},
+					{
+						"indexed": false,
+						"internalType": "uint256",
+						"name": "amount",
+						"type": "uint256"
+					}
+				],
+				"name": "FundsWithdrawn",
+				"type": "event"
+			},
+			{
+				"anonymous": false,
+				"inputs": [
+					{
+						"indexed": true,
+						"internalType": "uint256",
+						"name": "campaignId",
+						"type": "uint256"
+					},
+					{
+						"indexed": true,
+						"internalType": "address",
+						"name": "backer",
+						"type": "address"
+					},
+					{
+						"indexed": false,
+						"internalType": "uint256",
+						"name": "amount",
+						"type": "uint256"
+					}
+				],
+				"name": "RefundClaimed",
+				"type": "event"
+			},
+			{
+				"inputs": [
+					{
+						"internalType": "uint256",
+						"name": "",
+						"type": "uint256"
+					}
+				],
+				"name": "campaigns",
+				"outputs": [
+					{
+						"internalType": "address payable",
+						"name": "creator",
+						"type": "address"
+					},
+					{
+						"internalType": "uint256",
+						"name": "goal",
+						"type": "uint256"
+					},
+					{
+						"internalType": "uint256",
+						"name": "deadline",
+						"type": "uint256"
+					},
+					{
+						"internalType": "uint256",
+						"name": "totalFunded",
+						"type": "uint256"
+					},
+					{
+						"internalType": "bool",
+						"name": "withdrawn",
+						"type": "bool"
+					}
+				],
+				"stateMutability": "view",
+				"type": "function"
+			},
+			{
+				"inputs": [
+					{
+						"internalType": "uint256",
+						"name": "campaignId",
+						"type": "uint256"
+					}
+				],
+				"name": "claimRefund",
+				"outputs": [],
+				"stateMutability": "nonpayable",
+				"type": "function"
+			},
+			{
+				"inputs": [
+					{
+						"internalType": "uint256",
+						"name": "campaignId",
+						"type": "uint256"
+					}
+				],
+				"name": "contribute",
+				"outputs": [],
+				"stateMutability": "payable",
+				"type": "function"
+			},
+			{
+				"inputs": [
+					{
+						"internalType": "uint256",
+						"name": "",
+						"type": "uint256"
+					},
+					{
+						"internalType": "address",
+						"name": "",
+						"type": "address"
+					}
+				],
+				"name": "contributions",
+				"outputs": [
+					{
+						"internalType": "uint256",
+						"name": "",
+						"type": "uint256"
+					}
+				],
+				"stateMutability": "view",
+				"type": "function"
+			},
+			{
+				"inputs": [
+					{
+						"internalType": "uint256",
+						"name": "goal",
+						"type": "uint256"
+					},
+					{
+						"internalType": "uint256",
+						"name": "durationInSeconds",
+						"type": "uint256"
+					}
+				],
+				"name": "createCampaign",
+				"outputs": [
+					{
+						"internalType": "uint256",
+						"name": "campaignId",
+						"type": "uint256"
+					}
+				],
+				"stateMutability": "nonpayable",
+				"type": "function"
+			},
+			{
+				"inputs": [
+					{
+						"internalType": "uint256",
+						"name": "campaignId",
+						"type": "uint256"
+					}
+				],
+				"name": "getCampaign",
+				"outputs": [
+					{
+						"internalType": "address",
+						"name": "creator",
+						"type": "address"
+					},
+					{
+						"internalType": "uint256",
+						"name": "goal",
+						"type": "uint256"
+					},
+					{
+						"internalType": "uint256",
+						"name": "deadline",
+						"type": "uint256"
+					},
+					{
+						"internalType": "uint256",
+						"name": "totalFunded",
+						"type": "uint256"
+					},
+					{
+						"internalType": "bool",
+						"name": "withdrawn",
+						"type": "bool"
+					}
+				],
+				"stateMutability": "view",
+				"type": "function"
+			},
+			{
+				"inputs": [
+					{
+						"internalType": "uint256",
+						"name": "campaignId",
+						"type": "uint256"
+					}
+				],
+				"name": "getCampaignState",
+				"outputs": [
+					{
+						"internalType": "enum Crowdfunding.CampaignState",
+						"name": "",
+						"type": "uint8"
+					}
+				],
+				"stateMutability": "view",
+				"type": "function"
+			},
+			{
+				"inputs": [],
+				"name": "getCampaignsCount",
+				"outputs": [
+					{
+						"internalType": "uint256",
+						"name": "",
+						"type": "uint256"
+					}
+				],
+				"stateMutability": "view",
+				"type": "function"
+			},
+			{
+				"inputs": [
+					{
+						"internalType": "uint256",
+						"name": "campaignId",
+						"type": "uint256"
+					},
+					{
+						"internalType": "address",
+						"name": "backer",
+						"type": "address"
+					}
+				],
+				"name": "getContribution",
+				"outputs": [
+					{
+						"internalType": "uint256",
+						"name": "",
+						"type": "uint256"
+					}
+				],
+				"stateMutability": "view",
+				"type": "function"
+			},
+			{
+				"inputs": [
+					{
+						"internalType": "uint256",
+						"name": "campaignId",
+						"type": "uint256"
+					}
+				],
+				"name": "withdraw",
+				"outputs": [],
+				"stateMutability": "nonpayable",
+				"type": "function"
+			}
+		],
+		"devdoc": {
+			"details": "Tuân thủ quy tắc Checks-Effects-Interactions (CEI), tích hợp ReentrancyGuard và tối ưu gas với Custom Errors.",
+			"kind": "dev",
+			"methods": {
+				"claimRefund(uint256)": {
+					"details": "Áp dụng cơ chế Pull Payment; reset số dư về 0 trước khi chuyển tiền để chống double refund.",
+					"params": {
+						"campaignId": "ID của chiến dịch."
+					}
+				},
+				"contribute(uint256)": {
+					"details": "Người góp có thể đóng góp nhiều lần trước hạn chót.",
+					"params": {
+						"campaignId": "ID của chiến dịch muốn đóng góp."
+					}
+				},
+				"createCampaign(uint256,uint256)": {
+					"params": {
+						"durationInSeconds": "Thời gian diễn ra chiến dịch tính bằng giây (phải > 0).",
+						"goal": "Mục tiêu cần đạt (tính bằng Wei, phải > 0)."
+					},
+					"returns": {
+						"campaignId": "ID định danh của chiến dịch mới tạo."
+					}
+				},
+				"withdraw(uint256)": {
+					"details": "Chỉ Creator được rút, phải sau hạn chót và đạt mục tiêu; chỉ rút 1 lần duy nhất.",
+					"params": {
+						"campaignId": "ID của chiến dịch."
+					}
+				}
+			},
+			"title": "Crowdfunding",
+			"version": 1
+		},
+		"userdoc": {
+			"kind": "user",
+			"methods": {
+				"claimRefund(uint256)": {
+					"notice": "Người góp tự nhận lại tiền khi chiến dịch thất bại (không đạt mục tiêu sau hạn chót)."
+				},
+				"contribute(uint256)": {
+					"notice": "Đóng góp ETH vào một chiến dịch đang diễn ra."
+				},
+				"createCampaign(uint256,uint256)": {
+					"notice": "Khởi tạo một chiến dịch gây quỹ mới."
+				},
+				"getCampaign(uint256)": {
+					"notice": "Lấy thông tin chi tiết của một chiến dịch."
+				},
+				"getCampaignState(uint256)": {
+					"notice": "Xác định trạng thái hiện tại của một chiến dịch."
+				},
+				"getCampaignsCount()": {
+					"notice": "Lấy tổng số lượng chiến dịch đã được khởi tạo."
+				},
+				"getContribution(uint256,address)": {
+					"notice": "Tra cứu số tiền một backer đã đóng góp vào một chiến dịch cụ thể."
+				},
+				"withdraw(uint256)": {
+					"notice": "Người tạo chiến dịch rút toàn bộ tiền khi gây quỹ thành công."
+				}
+			},
+			"notice": "Nền tảng gây quỹ cộng đồng có cơ chế hoàn tiền (Crowdfunding Platform with Refunds).",
+			"version": 1
+		}
+	},
+	"settings": {
+		"compilationTarget": {
+			"contracts/Crowdfunding.sol": "Crowdfunding"
+		},
+		"evmVersion": "osaka",
+		"libraries": {},
+		"metadata": {
+			"bytecodeHash": "ipfs"
+		},
+		"optimizer": {
+			"enabled": false,
+			"runs": 200
+		},
+		"remappings": []
+	},
+	"sources": {
+		"contracts/Crowdfunding.sol": {
+			"keccak256": "0x6dad665152ff46966e53128b05382962f828fe6c85e1894bd0ac54a1668eb979",
+			"license": "MIT",
+			"urls": [
+				"bzz-raw://e16292c91aae2c310162287e300b25eec20b4349a6e275009e543a1d3ef567f7",
+				"dweb:/ipfs/QmZiNVYcNfADmqD33DyFrNNT2wJwkncz4BrrL7HSX5CnvX"
+			]
+		}
+	},
+	"version": 1
+}

@@ -1,0 +1,11 @@
+# AI context and runtime files
+/ai/
+
+# Dependencies
+node_modules/
+frontend/node_modules/
+
+# Build artifacts
+frontend/dist/
+.DS_Store
+
