@@ -487,11 +487,11 @@
 	},
 	"sources": {
 		"contracts/Crowdfunding.sol": {
-			"keccak256": "0x6dad665152ff46966e53128b05382962f828fe6c85e1894bd0ac54a1668eb979",
+			"keccak256": "0xc6c3b0c88ab028e4c9cc4dd997db0894311a2fe5347fc9e4e157882923402382",
 			"license": "MIT",
 			"urls": [
-				"bzz-raw://e16292c91aae2c310162287e300b25eec20b4349a6e275009e543a1d3ef567f7",
-				"dweb:/ipfs/QmZiNVYcNfADmqD33DyFrNNT2wJwkncz4BrrL7HSX5CnvX"
+				"bzz-raw://c170d6e6dea4110361482e908e364fab34aa73f7b51375e5fb48f27adb32a221",
+				"dweb:/ipfs/QmU7NnC188VkDCKVc69CzSR9eQB9TtJYhZUyJo8r8hQESn"
 			]
 		}
 	},

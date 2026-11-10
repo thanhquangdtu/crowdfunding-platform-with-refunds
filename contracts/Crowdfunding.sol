@@ -83,6 +83,13 @@ contract Crowdfunding {
         _reentrancyStatus = _NOT_ENTERED;
     }
 
+    /**
+     * @dev Trả về thời gian hiện tại của block. Có thể override trong contract test để giả lập thời gian.
+     */
+    function _getCurrentTime() internal view virtual returns (uint256) {
+        return block.timestamp;
+    }
+
     // ==========================================
     // 6. CORE FUNCTIONS (Nghiệp vụ cốt lõi)
     // ==========================================
@@ -101,7 +108,7 @@ contract Crowdfunding {
             revert InvalidDeadline();
         }
 
-        uint256 deadline = block.timestamp + durationInSeconds;
+        uint256 deadline = _getCurrentTime() + durationInSeconds;
         campaignId = campaigns.length;
 
         campaigns.push(
@@ -132,7 +139,7 @@ contract Crowdfunding {
 
         Campaign storage campaign = campaigns[campaignId];
 
-        if (block.timestamp >= campaign.deadline) {
+        if (_getCurrentTime() >= campaign.deadline) {
             revert CampaignEnded();
         }
 
@@ -158,7 +165,7 @@ contract Crowdfunding {
         if (msg.sender != campaign.creator) {
             revert NotCreator();
         }
-        if (block.timestamp < campaign.deadline) {
+        if (_getCurrentTime() < campaign.deadline) {
             revert CampaignNotEnded();
         }
         if (campaign.totalFunded < campaign.goal) {
@@ -192,7 +199,7 @@ contract Crowdfunding {
 
         Campaign storage campaign = campaigns[campaignId];
 
-        if (block.timestamp < campaign.deadline) {
+        if (_getCurrentTime() < campaign.deadline) {
             revert CampaignNotEnded();
         }
         if (campaign.totalFunded >= campaign.goal) {
@@ -257,7 +264,7 @@ contract Crowdfunding {
 
         Campaign storage c = campaigns[campaignId];
 
-        if (block.timestamp < c.deadline) {
+        if (_getCurrentTime() < c.deadline) {
             return CampaignState.Active;
         }
 
