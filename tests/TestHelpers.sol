@@ -4,7 +4,7 @@ pragma solidity ^0.8.20;
 import "../contracts/Crowdfunding.sol";
 
 /**
- * @dev Contract ke thua Crowdfunding de ho tro gia lap thoi gian trong moi truong test.
+ * @dev Subcontract of Crowdfunding that allows simulating time advancement in unit tests.
  */
 contract TestableCrowdfunding is Crowdfunding {
     uint256 private _mockTime;
@@ -22,7 +22,7 @@ contract TestableCrowdfunding is Crowdfunding {
 }
 
 /**
- * @dev Contract dong vai tro la nguoi dung phu de kiem thu da tai khoan.
+ * @dev Helper proxy contract representing an external participant (Backer / Non-Creator) for multi-account testing.
  */
 contract TestUser {
     receive() external payable {}
@@ -41,7 +41,7 @@ contract TestUser {
 }
 
 /**
- * @dev Contract doc hai co y goi lai claimRefund trong receive() de tan cong Reentrancy.
+ * @dev Malicious contract that attempts a Reentrancy Attack by recursively calling claimRefund inside receive().
  */
 contract MaliciousAttacker {
     Crowdfunding public cf;
@@ -59,7 +59,7 @@ contract MaliciousAttacker {
             try cf.claimRefund(targetCampaignId) {
                 attackSucceeded = true;
             } catch {
-                // Bi chan boi nonReentrant
+                // Blocked by nonReentrant and CEI pattern
             }
         }
     }
@@ -74,4 +74,3 @@ contract MaliciousAttacker {
         return address(cf).call(abi.encodeWithSignature("claimRefund(uint256)", targetCampaignId));
     }
 }
-

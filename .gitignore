@@ -8,4 +8,4 @@ frontend/node_modules/
 # Build artifacts
 frontend/dist/
 .DS_Store
-
+/docs/

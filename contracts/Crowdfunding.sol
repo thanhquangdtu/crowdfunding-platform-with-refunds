@@ -3,12 +3,12 @@ pragma solidity ^0.8.20;
 
 /**
  * @title Crowdfunding
- * @notice Nền tảng gây quỹ cộng đồng có cơ chế hoàn tiền (Crowdfunding Platform with Refunds).
- * @dev Tuân thủ quy tắc Checks-Effects-Interactions (CEI), tích hợp ReentrancyGuard và tối ưu gas với Custom Errors.
+ * @notice Decentralized Crowdfunding Platform with Automatic Refunds (Pull-over-Push pattern).
+ * @dev Follows Checks-Effects-Interactions (CEI), integrates ReentrancyGuard, and optimizes gas with Custom Errors.
  */
 contract Crowdfunding {
     // ==========================================
-    // 1. CUSTOM ERRORS (Tối ưu gas khi revert)
+    // 1. CUSTOM ERRORS (Gas-optimized reverts)
     // ==========================================
     error InvalidGoal();
     error InvalidDeadline();
@@ -28,30 +28,30 @@ contract Crowdfunding {
     // 2. ENUMS & STRUCTS
     // ==========================================
     enum CampaignState {
-        Active,      // Đang trong thời gian gây quỹ
-        Successful,  // Đã hết hạn, đạt mục tiêu nhưng creator chưa rút tiền
-        Failed,      // Đã hết hạn, không đạt mục tiêu (cho phép hoàn tiền)
-        Withdrawn    // Đã hết hạn, đạt mục tiêu và creator đã rút tiền thành công
+        Active,      // Campaign is currently open for contributions
+        Successful,  // Deadline passed, goal reached, awaiting creator withdrawal
+        Failed,      // Deadline passed, goal not reached (refunds enabled)
+        Withdrawn    // Deadline passed, goal reached, and funds withdrawn by creator
     }
 
     struct Campaign {
-        address payable creator; // Địa chỉ ví người tạo chiến dịch
-        uint256 goal;            // Mục tiêu huy động (Wei)
-        uint256 deadline;        // Mốc thời gian kết thúc (Unix timestamp)
-        uint256 totalFunded;     // Tổng số ETH/Wei đã góp thành công
-        bool withdrawn;          // Trạng thái đã rút tiền hay chưa
+        address payable creator; // Campaign creator wallet address
+        uint256 goal;            // Funding goal (in Wei)
+        uint256 deadline;        // Expiration timestamp (Unix timestamp in seconds)
+        uint256 totalFunded;     // Total ETH/Wei contributed so far
+        bool withdrawn;          // Whether the creator has already withdrawn funds
     }
 
     // ==========================================
     // 3. STORAGE VARIABLES
     // ==========================================
-    // Danh sách toàn bộ các chiến dịch
+    // Array of all created campaigns
     Campaign[] public campaigns;
 
-    // Lưu số tiền đóng góp: campaignId => backer => contributedAmount (Wei)
+    // Tracks individual backer contributions: campaignId => backer => contributedAmount (Wei)
     mapping(uint256 => mapping(address => uint256)) public contributions;
 
-    // Biến trạng thái ReentrancyGuard (1 = NOT_ENTERED, 2 = ENTERED)
+    // ReentrancyGuard status (1 = NOT_ENTERED, 2 = ENTERED)
     uint256 private _reentrancyStatus;
     uint256 private constant _NOT_ENTERED = 1;
     uint256 private constant _ENTERED = 2;
@@ -68,7 +68,7 @@ contract Crowdfunding {
     // 5. MODIFIERS
     // ==========================================
     /**
-     * @dev Chống tấn công tái nhập (Reentrancy Attack).
+     * @dev Prevents reentrant calls to functions.
      */
     modifier nonReentrant() {
         if (_reentrancyStatus == _ENTERED) {
@@ -84,21 +84,21 @@ contract Crowdfunding {
     }
 
     /**
-     * @dev Trả về thời gian hiện tại của block. Có thể override trong contract test để giả lập thời gian.
+     * @dev Returns current block timestamp. Virtual so test contracts can override to simulate time travel.
      */
     function _getCurrentTime() internal view virtual returns (uint256) {
         return block.timestamp;
     }
 
     // ==========================================
-    // 6. CORE FUNCTIONS (Nghiệp vụ cốt lõi)
+    // 6. CORE BUSINESS FUNCTIONS
     // ==========================================
 
     /**
-     * @notice Khởi tạo một chiến dịch gây quỹ mới.
-     * @param goal Mục tiêu cần đạt (tính bằng Wei, phải > 0).
-     * @param durationInSeconds Thời gian diễn ra chiến dịch tính bằng giây (phải > 0).
-     * @return campaignId ID định danh của chiến dịch mới tạo.
+     * @notice Creates a new crowdfunding campaign.
+     * @param goal Target funding amount in Wei (must be > 0).
+     * @param durationInSeconds Campaign duration in seconds from now (must be > 0).
+     * @return campaignId The ID of the newly created campaign.
      */
     function createCampaign(uint256 goal, uint256 durationInSeconds) external returns (uint256 campaignId) {
         if (goal == 0) {
@@ -125,9 +125,9 @@ contract Crowdfunding {
     }
 
     /**
-     * @notice Đóng góp ETH vào một chiến dịch đang diễn ra.
-     * @dev Người góp có thể đóng góp nhiều lần trước hạn chót.
-     * @param campaignId ID của chiến dịch muốn đóng góp.
+     * @notice Contributes ETH to an active campaign.
+     * @dev Backers can contribute multiple times before the deadline.
+     * @param campaignId ID of the target campaign.
      */
     function contribute(uint256 campaignId) external payable nonReentrant {
         if (campaignId >= campaigns.length) {
@@ -143,7 +143,7 @@ contract Crowdfunding {
             revert CampaignEnded();
         }
 
-        // Checks-Effects-Interactions (Cập nhật trạng thái trước)
+        // Checks-Effects-Interactions: update state before any external interaction
         campaign.totalFunded += msg.value;
         contributions[campaignId][msg.sender] += msg.value;
 
@@ -151,9 +151,9 @@ contract Crowdfunding {
     }
 
     /**
-     * @notice Người tạo chiến dịch rút toàn bộ tiền khi gây quỹ thành công.
-     * @dev Chỉ Creator được rút, phải sau hạn chót và đạt mục tiêu; chỉ rút 1 lần duy nhất.
-     * @param campaignId ID của chiến dịch.
+     * @notice Allows the campaign creator to withdraw all raised funds once a successful campaign ends.
+     * @dev Only callable by creator, after deadline, when totalFunded >= goal, and only once.
+     * @param campaignId ID of the campaign.
      */
     function withdraw(uint256 campaignId) external nonReentrant {
         if (campaignId >= campaigns.length) {
@@ -175,7 +175,7 @@ contract Crowdfunding {
             revert AlreadyWithdrawn();
         }
 
-        // Checks-Effects-Interactions (Đánh dấu đã rút trước khi chuyển ETH)
+        // Checks-Effects-Interactions: mark withdrawn before transferring ETH
         campaign.withdrawn = true;
         uint256 payoutAmount = campaign.totalFunded;
 
@@ -188,9 +188,9 @@ contract Crowdfunding {
     }
 
     /**
-     * @notice Người góp tự nhận lại tiền khi chiến dịch thất bại (không đạt mục tiêu sau hạn chót).
-     * @dev Áp dụng cơ chế Pull Payment; reset số dư về 0 trước khi chuyển tiền để chống double refund.
-     * @param campaignId ID của chiến dịch.
+     * @notice Allows a backer to claim a full refund if the campaign failed to meet its goal by the deadline.
+     * @dev Uses the Pull-over-Push pattern; resets contribution balance to 0 before transferring ETH.
+     * @param campaignId ID of the failed campaign.
      */
     function claimRefund(uint256 campaignId) external nonReentrant {
         if (campaignId >= campaigns.length) {
@@ -211,7 +211,7 @@ contract Crowdfunding {
             revert NoContributionToRefund();
         }
 
-        // Checks-Effects-Interactions (Reset số dư về 0 trước khi chuyển ETH)
+        // Checks-Effects-Interactions: reset balance to 0 before transferring ETH
         contributions[campaignId][msg.sender] = 0;
 
         (bool success, ) = payable(msg.sender).call{value: contributedAmount}("");
@@ -223,18 +223,18 @@ contract Crowdfunding {
     }
 
     // ==========================================
-    // 7. VIEW / HELPER FUNCTIONS (Hỗ trợ Frontend & Kiểm thử)
+    // 7. VIEW / HELPER FUNCTIONS
     // ==========================================
 
     /**
-     * @notice Lấy tổng số lượng chiến dịch đã được khởi tạo.
+     * @notice Returns the total number of campaigns created.
      */
     function getCampaignsCount() external view returns (uint256) {
         return campaigns.length;
     }
 
     /**
-     * @notice Lấy thông tin chi tiết của một chiến dịch.
+     * @notice Returns full details of a campaign by ID.
      */
     function getCampaign(uint256 campaignId)
         external
@@ -255,7 +255,7 @@ contract Crowdfunding {
     }
 
     /**
-     * @notice Xác định trạng thái hiện tại của một chiến dịch.
+     * @notice Returns the computed lifecycle state of a campaign.
      */
     function getCampaignState(uint256 campaignId) external view returns (CampaignState) {
         if (campaignId >= campaigns.length) {
@@ -276,7 +276,7 @@ contract Crowdfunding {
     }
 
     /**
-     * @notice Tra cứu số tiền một backer đã đóng góp vào một chiến dịch cụ thể.
+     * @notice Returns the amount contributed by a specific backer to a campaign.
      */
     function getContribution(uint256 campaignId, address backer) external view returns (uint256) {
         return contributions[campaignId][backer];
