@@ -12,6 +12,9 @@ import './App.css';
 const GANACHE_RPC_URL = 'http://127.0.0.1:7545';
 const STORAGE_KEY_CONTRACT = 'crowdfunding_contract_address';
 
+// Lock to prevent duplicate auto-deployment in React 18 StrictMode
+let autoDeployInFlight = false;
+
 export default function App() {
   const [provider, setProvider] = useState(null);
   const [signer, setSigner] = useState(null);
@@ -31,6 +34,7 @@ export default function App() {
   });
 
   const [isContractValid, setIsContractValid] = useState(false);
+  const [isDeploying, setIsDeploying] = useState(false);
   const [campaigns, setCampaigns] = useState([]);
   const [isLoadingCampaigns, setIsLoadingCampaigns] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
@@ -43,7 +47,7 @@ export default function App() {
     setNotification({ type, message });
   };
 
-  // Đồng hồ đếm ngược 1 giây/lần
+  // Real-time 1-second countdown ticker
   useEffect(() => {
     const timer = setInterval(() => {
       setNowSeconds((prev) => prev + 1);
@@ -51,7 +55,32 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // Cập nhật thông tin số dư ví & thời gian block
+  // Synchronize Ganache block timestamp past the campaign deadline before withdraw / refund
+  const syncGanacheClockPastDeadline = async (targetDeadline) => {
+    try {
+      const rpc = new ethers.providers.JsonRpcProvider(GANACHE_RPC_URL);
+      const latestBlock = await rpc.getBlock('latest');
+      const currentBlockTime = latestBlock ? Number(latestBlock.timestamp) : Math.floor(Date.now() / 1000);
+      const deadlineNum = Number(targetDeadline);
+
+      if (currentBlockTime <= deadlineNum) {
+        const jumpSeconds = deadlineNum - currentBlockTime + 5;
+        await rpc.send('evm_increaseTime', [jumpSeconds]);
+        await rpc.send('evm_mine', []);
+      } else {
+        await rpc.send('evm_mine', []);
+      }
+
+      const updatedBlock = await rpc.getBlock('latest');
+      if (updatedBlock && updatedBlock.timestamp) {
+        setNowSeconds((prev) => Math.max(prev, Number(updatedBlock.timestamp)));
+      }
+    } catch (err) {
+      console.warn('Could not invoke evm_increaseTime/evm_mine on Ganache:', err);
+    }
+  };
+
+  // Refresh wallet balance & blockchain timestamp
   const refreshAccountAndClock = useCallback(
     async (activeProvider, activeAccount) => {
       if (!activeProvider) return;
@@ -62,8 +91,7 @@ export default function App() {
         const latestBlock = await activeProvider.getBlock('latest');
         if (latestBlock && latestBlock.timestamp) {
           const localNow = Math.floor(Date.now() / 1000);
-          // Nếu thời gian block được tua nhanh (advanceTime), ưu tiên mốc lớn hơn
-          setNowSeconds(Math.max(localNow, Number(latestBlock.timestamp)));
+          setNowSeconds((prev) => Math.max(prev, localNow, Number(latestBlock.timestamp)));
         }
 
         if (activeAccount) {
@@ -71,19 +99,19 @@ export default function App() {
           setBalance(ethers.utils.formatEther(bal));
         }
       } catch (err) {
-        console.warn('Không thể đọc thông tin mạng:', err);
+        console.warn('Unable to read network info:', err);
       }
     },
     []
   );
 
-  // Tải danh sách chiến dịch từ Smart Contract
+  // Fetch all campaigns from the Smart Contract (returns true if contract bytecode exists)
   const fetchCampaigns = useCallback(
     async (activeProvider = provider, activeAccount = account, targetAddress = contractAddress) => {
       if (!activeProvider || !targetAddress || !ethers.utils.isAddress(targetAddress)) {
         setIsContractValid(false);
         setCampaigns([]);
-        return;
+        return false;
       }
 
       setIsLoadingCampaigns(true);
@@ -93,7 +121,7 @@ export default function App() {
           setIsContractValid(false);
           setCampaigns([]);
           setIsLoadingCampaigns(false);
-          return;
+          return false;
         }
 
         setIsContractValid(true);
@@ -119,11 +147,12 @@ export default function App() {
           });
         }
 
-        // Hiển thị chiến dịch mới nhất lên đầu
         setCampaigns(loaded.reverse());
+        return true;
       } catch (err) {
-        console.error('Lỗi tải danh sách chiến dịch:', err);
+        console.error('Failed to load campaigns:', err);
         setIsContractValid(false);
+        return false;
       } finally {
         setIsLoadingCampaigns(false);
       }
@@ -131,12 +160,64 @@ export default function App() {
     [provider, account, contractAddress]
   );
 
-  // 1. Kết nối qua ví MetaMask
+  // 1-Click Auto Deploy Crowdfunding Contract to Ganache
+  const handleDeployContract = async (
+    customSigner = signer,
+    customProvider = provider,
+    customAccount = account
+  ) => {
+    if (!customSigner || !customProvider) {
+      showNotice(
+        'error',
+        'Please click "⚡ Direct Ganache (7545)" or "🦊 Connect MetaMask" before deploying!'
+      );
+      return null;
+    }
+
+    if (!crowdfundingArtifact.bytecode) {
+      showNotice('error', 'Bytecode not found in Crowdfunding.json.');
+      return null;
+    }
+
+    setIsDeploying(true);
+    try {
+      showNotice('info', '🚀 Deploying Crowdfunding.sol smart contract to Ganache...');
+      const factory = new ethers.ContractFactory(
+        crowdfundingArtifact.abi,
+        crowdfundingArtifact.bytecode,
+        customSigner
+      );
+      const deployedContract = await factory.deploy({ gasLimit: 3000000 });
+      await deployedContract.deployTransaction.wait();
+
+      const newAddr = deployedContract.address;
+      localStorage.setItem(STORAGE_KEY_CONTRACT, newAddr);
+      setContractAddress(newAddr);
+      setIsContractValid(true);
+
+      await refreshAccountAndClock(customProvider, customAccount);
+      await fetchCampaigns(customProvider, customAccount, newAddr);
+
+      showNotice(
+        'success',
+        `🎉 Successfully deployed Crowdfunding contract to Ganache at: ${newAddr}! You can now create campaigns.`
+      );
+      return newAddr;
+    } catch (err) {
+      console.error('Contract deployment failed:', err);
+      showNotice('error', `Deployment Error: ${parseContractError(err)}`);
+      return null;
+    } finally {
+      setIsDeploying(false);
+    }
+  };
+
+  // 1. Connect via MetaMask
   const handleConnectMetaMask = async () => {
     if (!window.ethereum) {
       showNotice(
         'error',
-        'Trình duyệt chưa cài đặt ví MetaMask! Bạn có thể bấm nút "⚡ Kết nối thẳng Ganache (7545)" bên cạnh để dùng ngay.'
+        'MetaMask is not installed! You can click "⚡ Direct Ganache (7545)" next to it to use the app immediately.'
       );
       return;
     }
@@ -145,7 +226,7 @@ export default function App() {
       const web3Provider = new ethers.providers.Web3Provider(window.ethereum, 'any');
       const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
       if (!accounts || accounts.length === 0) {
-        showNotice('error', 'Không tìm thấy tài khoản nào được mở khóa trên MetaMask.');
+        showNotice('error', 'No unlocked accounts found in MetaMask.');
         return;
       }
 
@@ -160,19 +241,19 @@ export default function App() {
 
       await refreshAccountAndClock(web3Provider, activeAcc);
       await fetchCampaigns(web3Provider, activeAcc, contractAddress);
-      showNotice('success', 'Đã kết nối thành công với ví MetaMask!');
+      showNotice('success', 'Connected to MetaMask wallet successfully!');
     } catch (err) {
       showNotice('error', parseContractError(err));
     }
   };
 
-  // 2. Kết nối trực tiếp tới Ganache RPC (http://127.0.0.1:7545)
+  // 2. Connect directly to Ganache RPC (http://127.0.0.1:7545) and auto-deploy if needed
   const handleConnectGanacheDirect = async () => {
     try {
       const rpcProvider = new ethers.providers.JsonRpcProvider(GANACHE_RPC_URL);
       const accounts = await rpcProvider.listAccounts();
       if (!accounts || accounts.length === 0) {
-        showNotice('error', 'Không tìm thấy tài khoản nào trên Ganache.');
+        showNotice('error', 'No accounts found on Ganache.');
         return;
       }
 
@@ -186,20 +267,33 @@ export default function App() {
       setConnectionMode('ganache');
 
       await refreshAccountAndClock(rpcProvider, firstAcc);
-      await fetchCampaigns(rpcProvider, firstAcc, contractAddress);
-      showNotice(
-        'success',
-        'Đã kết nối trực tiếp tới Ganache (127.0.0.1:7545)! Bạn có thể đổi nhanh giữa 10 ví trên thanh công cụ.'
-      );
+
+      const savedAddr = localStorage.getItem(STORAGE_KEY_CONTRACT) || contractAddress;
+      const valid = await fetchCampaigns(rpcProvider, firstAcc, savedAddr);
+
+      // Auto-deploy a fresh contract if none exists on Ganache yet
+      if (!valid && !autoDeployInFlight) {
+        autoDeployInFlight = true;
+        try {
+          await handleDeployContract(rpcSigner, rpcProvider, firstAcc);
+        } finally {
+          autoDeployInFlight = false;
+        }
+      } else if (valid) {
+        showNotice(
+          'success',
+          'Connected directly to Ganache (127.0.0.1:7545) and loaded contract successfully!'
+        );
+      }
     } catch (err) {
       showNotice(
         'error',
-        `Không thể kết nối tới Ganache tại ${GANACHE_RPC_URL}. Hãy đảm bảo ứng dụng Ganache đang bật!`
+        `Cannot connect to Ganache at ${GANACHE_RPC_URL}. Please make sure the Ganache app is running!`
       );
     }
   };
 
-  // Đổi tài khoản nhanh khi đang ở chế độ Ganache Direct
+  // Switch active account in Ganache Direct mode
   const handleSelectGanacheAccount = async (newAcc) => {
     if (!provider || connectionMode !== 'ganache') return;
     const rpcSigner = provider.getSigner(newAcc);
@@ -207,10 +301,10 @@ export default function App() {
     setSigner(rpcSigner);
     await refreshAccountAndClock(provider, newAcc);
     await fetchCampaigns(provider, newAcc, contractAddress);
-    showNotice('info', `Đã chuyển sang ví ${newAcc}`);
+    showNotice('info', `Switched to wallet ${newAcc}`);
   };
 
-  // Chuyển mạng MetaMask sang Ganache (Chain ID 1337)
+  // Switch MetaMask network to Ganache (Chain ID 1337)
   const handleSwitchNetwork = async () => {
     if (!window.ethereum) return;
     try {
@@ -241,7 +335,7 @@ export default function App() {
     }
   };
 
-  // Lắng nghe sự kiện đổi tài khoản / đổi mạng trên MetaMask
+  // Listen to MetaMask account / network changes
   useEffect(() => {
     if (!window.ethereum || connectionMode !== 'metamask') return;
 
@@ -275,47 +369,47 @@ export default function App() {
     };
   }, [connectionMode, provider, contractAddress, refreshAccountAndClock, fetchCampaigns]);
 
-  // Tự động thử kết nối Ganache khi mới mở trang để hiển thị dữ liệu ngay lập tức
+  // Automatically connect to Ganache on initial load
   useEffect(() => {
     handleConnectGanacheDirect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Lưu địa chỉ Contract mới
+  // Save a new Contract Address manually
   const handleSaveContractAddress = async (newAddr) => {
     localStorage.setItem(STORAGE_KEY_CONTRACT, newAddr);
     setContractAddress(newAddr);
     if (provider) {
       await fetchCampaigns(provider, account, newAddr);
     }
-    showNotice('info', `Đã cập nhật địa chỉ hợp đồng: ${newAddr}`);
+    showNotice('info', `Updated contract address: ${newAddr}`);
   };
 
-  // Làm mới toàn bộ dữ liệu
+  // Refresh all blockchain data
   const handleRefreshAll = async () => {
     if (!provider) return;
     await refreshAccountAndClock(provider, account);
     await fetchCampaigns(provider, account, contractAddress);
-    showNotice('info', 'Đã làm mới dữ liệu từ Blockchain!');
+    showNotice('info', 'Refreshed data from Blockchain!');
   };
 
-  // Thực thi Tạo chiến dịch
+  // Execute Create Campaign
   const handleCreateCampaign = async (goalWei, durationInSeconds) => {
     if (!signer || !isContractValid) {
-      showNotice('error', 'Vui lòng kết nối ví và đảm bảo địa chỉ Contract hợp lệ.');
+      showNotice('error', 'Please connect a wallet and ensure a valid Contract is deployed.');
       return;
     }
 
     setIsCreating(true);
     try {
       const contract = new ethers.Contract(contractAddress, crowdfundingArtifact.abi, signer);
-      showNotice('info', 'Đang gửi giao dịch tạo chiến dịch...');
-      const tx = await contract.createCampaign(goalWei, durationInSeconds);
+      showNotice('info', 'Sending transaction to create campaign...');
+      const tx = await contract.createCampaign(goalWei, durationInSeconds, { gasLimit: 300000 });
       await tx.wait();
 
       await refreshAccountAndClock(provider, account);
       await fetchCampaigns(provider, account, contractAddress);
-      showNotice('success', `Tạo chiến dịch mới thành công! (Tx: ${tx.hash.slice(0, 12)}...)`);
+      showNotice('success', `Campaign created successfully! (Tx: ${tx.hash.slice(0, 12)}...)`);
     } catch (err) {
       showNotice('error', parseContractError(err));
     } finally {
@@ -323,22 +417,22 @@ export default function App() {
     }
   };
 
-  // Thực thi Góp quỹ
+  // Execute Contribute ETH
   const handleContribute = async (campaignId, weiAmount) => {
     if (!signer || !isContractValid) return;
 
     setBusyActionId(`campaign-${campaignId}`);
     try {
       const contract = new ethers.Contract(contractAddress, crowdfundingArtifact.abi, signer);
-      showNotice('info', `Đang gửi giao dịch góp quỹ vào Chiến dịch #${campaignId}...`);
-      const tx = await contract.contribute(campaignId, { value: weiAmount });
+      showNotice('info', `Contributing to Campaign #${campaignId}...`);
+      const tx = await contract.contribute(campaignId, { value: weiAmount, gasLimit: 300000 });
       await tx.wait();
 
       await refreshAccountAndClock(provider, account);
       await fetchCampaigns(provider, account, contractAddress);
       showNotice(
         'success',
-        `Góp ${ethers.utils.formatEther(weiAmount)} ETH vào Chiến dịch #${campaignId} thành công!`
+        `Contributed ${ethers.utils.formatEther(weiAmount)} ETH to Campaign #${campaignId} successfully!`
       );
     } catch (err) {
       showNotice('error', parseContractError(err));
@@ -347,20 +441,60 @@ export default function App() {
     }
   };
 
-  // Thực thi Rút tiền (Creator)
+  // Fast-forward campaign deadline on Ganache for instant Withdraw / Refund testing
+  const handleFastForward = async (campaignId, deadline) => {
+    setBusyActionId(`campaign-${campaignId}`);
+    try {
+      await syncGanacheClockPastDeadline(deadline);
+      await refreshAccountAndClock(provider, account);
+      await fetchCampaigns(provider, account, contractAddress);
+      showNotice(
+        'success',
+        `⏩ Fast-forwarded Campaign #${campaignId} past its deadline! You can now click Withdraw or Claim Refund.`
+      );
+    } catch (err) {
+      showNotice('error', parseContractError(err));
+    } finally {
+      setBusyActionId('');
+    }
+  };
+
+  // Execute Creator Withdraw
   const handleWithdraw = async (campaignId) => {
     if (!signer || !isContractValid) return;
 
     setBusyActionId(`campaign-${campaignId}`);
     try {
-      const contract = new ethers.Contract(contractAddress, crowdfundingArtifact.abi, signer);
-      showNotice('info', `Đang xử lý rút tiền từ Chiến dịch #${campaignId}...`);
-      const tx = await contract.withdraw(campaignId);
+      const targetCampaign = campaigns.find((c) => c.id === campaignId);
+      let activeSigner = signer;
+      let activeAccount = account;
+
+      // 1. Ensure Ganache block timestamp is past the campaign deadline
+      if (targetCampaign) {
+        await syncGanacheClockPastDeadline(targetCampaign.deadline);
+
+        // 2. In Ganache Direct mode, automatically switch back to Creator wallet if currently on a Backer wallet
+        if (
+          connectionMode === 'ganache' &&
+          provider &&
+          targetCampaign.creator &&
+          account.toLowerCase() !== targetCampaign.creator.toLowerCase()
+        ) {
+          activeAccount = targetCampaign.creator;
+          activeSigner = provider.getSigner(activeAccount);
+          setAccount(activeAccount);
+          setSigner(activeSigner);
+        }
+      }
+
+      const contract = new ethers.Contract(contractAddress, crowdfundingArtifact.abi, activeSigner);
+      showNotice('info', `Withdrawing funds from Campaign #${campaignId}...`);
+      const tx = await contract.withdraw(campaignId, { gasLimit: 300000 });
       await tx.wait();
 
-      await refreshAccountAndClock(provider, account);
-      await fetchCampaigns(provider, account, contractAddress);
-      showNotice('success', `Rút toàn bộ quỹ từ Chiến dịch #${campaignId} về ví thành công!`);
+      await refreshAccountAndClock(provider, activeAccount);
+      await fetchCampaigns(provider, activeAccount, contractAddress);
+      showNotice('success', `🎉 Successfully withdrew all funds from Campaign #${campaignId} to Creator wallet!`);
     } catch (err) {
       showNotice('error', parseContractError(err));
     } finally {
@@ -368,20 +502,25 @@ export default function App() {
     }
   };
 
-  // Thực thi Hoàn tiền (Backer)
+  // Execute Backer Claim Refund
   const handleClaimRefund = async (campaignId) => {
     if (!signer || !isContractValid) return;
 
     setBusyActionId(`campaign-${campaignId}`);
     try {
+      const targetCampaign = campaigns.find((c) => c.id === campaignId);
+      if (targetCampaign) {
+        await syncGanacheClockPastDeadline(targetCampaign.deadline);
+      }
+
       const contract = new ethers.Contract(contractAddress, crowdfundingArtifact.abi, signer);
-      showNotice('info', `Đang xử lý yêu cầu hoàn tiền từ Chiến dịch #${campaignId}...`);
-      const tx = await contract.claimRefund(campaignId);
+      showNotice('info', `Processing refund claim for Campaign #${campaignId}...`);
+      const tx = await contract.claimRefund(campaignId, { gasLimit: 300000 });
       await tx.wait();
 
       await refreshAccountAndClock(provider, account);
       await fetchCampaigns(provider, account, contractAddress);
-      showNotice('success', `Hoàn tiền từ Chiến dịch #${campaignId} về ví của bạn thành công!`);
+      showNotice('success', `🎉 Refunded your contribution from Campaign #${campaignId} back to your wallet!`);
     } catch (err) {
       showNotice('error', parseContractError(err));
     } finally {
@@ -389,7 +528,7 @@ export default function App() {
     }
   };
 
-  // Lọc danh sách chiến dịch
+  // Filter campaigns by tab
   const filteredCampaigns = campaigns.filter((c) => {
     const isExpired = Number(nowSeconds) >= Number(c.deadline);
     const isGoalMet = ethers.BigNumber.from(c.totalFunded).gte(ethers.BigNumber.from(c.goal));
@@ -423,6 +562,9 @@ export default function App() {
           contractAddress={contractAddress}
           isContractValid={isContractValid}
           onSaveContractAddress={handleSaveContractAddress}
+          onDeployContract={() => handleDeployContract(signer, provider, account)}
+          isDeploying={isDeploying}
+          canDeploy={Boolean(signer)}
         />
 
         {notification && (
@@ -443,16 +585,16 @@ export default function App() {
         <section className="campaigns-section">
           <div className="campaigns-header">
             <div>
-              <h2>📋 Danh Sách Chiến Dịch ({filteredCampaigns.length})</h2>
+              <h2>📋 Campaigns ({filteredCampaigns.length})</h2>
             </div>
 
             <div className="filter-tabs">
               {[
-                { key: 'ALL', label: 'Tất cả' },
-                { key: 'ACTIVE', label: 'Đang gây quỹ' },
-                { key: 'SUCCESS', label: 'Thành công' },
-                { key: 'FAILED', label: 'Thất bại (Hoàn tiền)' },
-                { key: 'MINE', label: 'Của tôi' }
+                { key: 'ALL', label: 'All' },
+                { key: 'ACTIVE', label: 'Active' },
+                { key: 'SUCCESS', label: 'Successful' },
+                { key: 'FAILED', label: 'Failed (Refundable)' },
+                { key: 'MINE', label: 'My Campaigns' }
               ].map((tab) => (
                 <button
                   key={tab.key}
@@ -467,19 +609,27 @@ export default function App() {
 
           {!isContractValid ? (
             <div className="empty-state">
-              <h3>Chưa kết nối Hợp đồng Smart Contract trên Ganache</h3>
-              <p>
-                Hãy Deploy hợp đồng <code>Crowdfunding.sol</code> từ Remix IDE vào mạng{' '}
-                <strong>Dev - Ganache Provider (http://127.0.0.1:7545)</strong>, sau đó copy địa chỉ{' '}
-                <code>0x...</code> dán vào thanh cấu hình ở trên.
+              <h3>No Smart Contract Deployed on Ganache Yet</h3>
+              <p style={{ marginBottom: '16px' }}>
+                Click the button below to automatically deploy <code>Crowdfunding.sol</code> directly to your Ganache network:
               </p>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => handleDeployContract(signer, provider, account)}
+                disabled={isDeploying || !signer}
+              >
+                {isDeploying
+                  ? '⏳ Deploying to Ganache...'
+                  : '🚀 Auto Deploy Contract to Ganache (1-Click)'}
+              </button>
             </div>
           ) : isLoadingCampaigns && campaigns.length === 0 ? (
-            <div className="empty-state">Đang tải danh sách chiến dịch từ Blockchain...</div>
+            <div className="empty-state">Loading campaigns from Blockchain...</div>
           ) : filteredCampaigns.length === 0 ? (
             <div className="empty-state">
-              <h3>Chưa có chiến dịch nào</h3>
-              <p>Hãy tạo chiến dịch gây quỹ đầu tiên ở biểu mẫu phía trên!</p>
+              <h3>No Campaigns Found</h3>
+              <p>Create your first crowdfunding campaign using the form above!</p>
             </div>
           ) : (
             <div className="campaigns-grid">
@@ -488,10 +638,12 @@ export default function App() {
                   key={campaign.id}
                   campaign={campaign}
                   currentAccount={account}
+                  connectionMode={connectionMode}
                   nowSeconds={nowSeconds}
                   onContribute={handleContribute}
                   onWithdraw={handleWithdraw}
                   onClaimRefund={handleClaimRefund}
+                  onFastForward={handleFastForward}
                   busyActionId={busyActionId}
                 />
               ))}

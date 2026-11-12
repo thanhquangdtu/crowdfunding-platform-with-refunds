@@ -1,7 +1,7 @@
 import { ethers } from 'ethers';
 
 /**
- * Rút gọn địa chỉ ví: 0x1234...5678
+ * Shortens an Ethereum address: 0x1234...5678
  */
 export function shortenAddress(address) {
   if (!address) return '';
@@ -9,13 +9,12 @@ export function shortenAddress(address) {
 }
 
 /**
- * Định dạng Wei sang ETH gọn gàng
+ * Formats Wei into a clean ETH string
  */
 export function formatEth(weiValue) {
   if (!weiValue) return '0';
   try {
     const eth = ethers.utils.formatEther(weiValue);
-    // Loại bỏ số 0 thừa sau dấu chấm
     const num = parseFloat(eth);
     if (num === 0) return '0';
     return num.toLocaleString('en-US', { maximumFractionDigits: 6 });
@@ -25,12 +24,12 @@ export function formatEth(weiValue) {
 }
 
 /**
- * Định dạng thời gian còn lại (Countdown)
+ * Formats remaining time until deadline (Countdown)
  */
 export function formatTimeRemaining(deadlineTimestamp, nowSeconds) {
   const diff = Number(deadlineTimestamp) - Number(nowSeconds);
   if (diff <= 0) {
-    return 'Đã kết thúc';
+    return 'Ended';
   }
 
   const days = Math.floor(diff / 86400);
@@ -39,66 +38,65 @@ export function formatTimeRemaining(deadlineTimestamp, nowSeconds) {
   const seconds = Math.floor(diff % 60);
 
   const parts = [];
-  if (days > 0) parts.push(`${days} ngày`);
-  if (hours > 0) parts.push(`${hours} giờ`);
-  if (minutes > 0) parts.push(`${minutes} phút`);
-  parts.push(`${seconds} giây`);
+  if (days > 0) parts.push(`${days}d`);
+  if (hours > 0) parts.push(`${hours}h`);
+  if (minutes > 0) parts.push(`${minutes}m`);
+  parts.push(`${seconds}s`);
 
-  return `Còn ${parts.join(' ')}`;
+  return `${parts.join(' ')} left`;
 }
 
 /**
- * Giải mã lỗi từ Smart Contract / MetaMask sang tiếng Việt thân thiện
+ * Decodes Smart Contract Custom Errors / MetaMask errors into user-friendly English messages
  */
 export function parseContractError(error) {
-  if (!error) return 'Đã xảy ra lỗi không xác định.';
+  if (!error) return 'An unknown error occurred.';
 
   if (error.code === 4001 || error.code === 'ACTION_REJECTED') {
-    return 'Bạn đã từ chối xác nhận giao dịch trên ví.';
+    return 'Transaction was rejected in your wallet.';
   }
 
   const raw = JSON.stringify(error) + ' ' + (error.reason || '') + ' ' + (error.message || '');
 
   if (raw.includes('InvalidGoal') || raw.includes('0x9b60eb4d')) {
-    return 'Lỗi: Mục tiêu huy động (Goal) phải lớn hơn 0.';
+    return 'Error: Funding goal must be greater than 0.';
   }
   if (raw.includes('InvalidDeadline') || raw.includes('0x769d11e4')) {
-    return 'Lỗi: Thời hạn chiến dịch phải lớn hơn 0.';
+    return 'Error: Campaign duration must be greater than 0.';
   }
   if (raw.includes('CampaignNotFound') || raw.includes('0x6ff36e16')) {
-    return 'Lỗi: Không tìm thấy chiến dịch này.';
+    return 'Error: Campaign does not exist.';
   }
   if (raw.includes('CampaignEnded') || raw.includes('0x553ae054')) {
-    return 'Lỗi: Chiến dịch đã kết thúc thời gian gây quỹ.';
+    return 'Error: Campaign has already ended.';
   }
   if (raw.includes('CampaignNotEnded') || raw.includes('0xcc761153')) {
-    return 'Lỗi: Chiến dịch chưa kết thúc hạn chót.';
+    return 'Error: Campaign has not reached its deadline yet.';
   }
   if (raw.includes('GoalNotReached') || raw.includes('0x78c754c9')) {
-    return 'Lỗi: Chiến dịch chưa đạt mục tiêu đề ra nên không thể rút tiền.';
+    return 'Error: Funding goal has not been reached; cannot withdraw.';
   }
   if (raw.includes('GoalAlreadyReached') || raw.includes('0x8cb8251e')) {
-    return 'Lỗi: Chiến dịch đã đạt mục tiêu thành công, không thuộc diện hoàn tiền.';
+    return 'Error: Campaign reached its goal; refunds are not applicable.';
   }
   if (raw.includes('NotCreator') || raw.includes('0x93687c0b')) {
-    return 'Lỗi: Chỉ người tạo chiến dịch (Creator) mới có quyền rút tiền.';
+    return 'Error: Only the campaign creator is allowed to withdraw funds.';
   }
   if (raw.includes('AlreadyWithdrawn') || raw.includes('0x6507689f')) {
-    return 'Lỗi: Quỹ của chiến dịch này đã được rút trước đó.';
+    return 'Error: Campaign funds have already been withdrawn.';
   }
   if (raw.includes('NoContributionToRefund') || raw.includes('0xc696cfea')) {
-    return 'Lỗi: Bạn không có số dư đóng góp nào để hoàn tiền (hoặc đã nhận hoàn tiền rồi).';
+    return 'Error: You have no contributed balance to refund (or you already claimed your refund).';
   }
   if (raw.includes('ZeroContribution') || raw.includes('0xab82a248')) {
-    return 'Lỗi: Số tiền ETH đóng góp phải lớn hơn 0.';
+    return 'Error: Contribution amount must be greater than 0 ETH.';
   }
   if (raw.includes('TransferFailed') || raw.includes('0x90b8ec18')) {
-    return 'Lỗi: Chuyển ETH thất bại.';
+    return 'Error: ETH transfer failed.';
   }
   if (raw.includes('ReentrancyGuardReentrantCall') || raw.includes('0x3ee5aeb5')) {
-    return 'Lỗi bảo mật: Phát hiện gọi lặp Reentrancy.';
+    return 'Security Error: Reentrant call detected and blocked.';
   }
 
-  return error.reason || error.data?.message || error.message || 'Giao dịch thất bại.';
+  return error.reason || error.data?.message || error.message || 'Transaction failed.';
 }
-

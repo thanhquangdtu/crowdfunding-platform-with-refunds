@@ -21,7 +21,7 @@ export default function Navbar({
         <div className="logo-icon">⚡</div>
         <div>
           <h1 className="brand-title">Crowdfund DApp</h1>
-          <span className="brand-subtitle">Gây quỹ cộng đồng & Hoàn tiền tự động</span>
+          <span className="brand-subtitle">Decentralized Crowdfunding & Automatic Refunds</span>
         </div>
       </div>
 
@@ -31,10 +31,10 @@ export default function Navbar({
             <span className="dot" />
             {isGanacheChain
               ? `Ganache (Chain ID: ${chainId})`
-              : `Sai mạng (Chain ID: ${chainId})`}
+              : `Wrong Network (Chain ID: ${chainId})`}
             {!isGanacheChain && connectionMode === 'metamask' && (
               <button className="btn-xs" onClick={onSwitchNetwork}>
-                Chuyển sang Ganache
+                Switch to Ganache
               </button>
             )}
           </div>
@@ -42,7 +42,7 @@ export default function Navbar({
 
         {connectionMode === 'ganache' && ganacheAccounts.length > 0 && (
           <div className="account-switcher">
-            <label className="switcher-label">Đổi ví Ganache:</label>
+            <label className="switcher-label">Ganache Wallet:</label>
             <select
               className="account-select"
               value={account || ''}
@@ -50,7 +50,7 @@ export default function Navbar({
             >
               {ganacheAccounts.map((addr, idx) => (
                 <option key={addr} value={addr}>
-                  Ví #{idx} ({shortenAddress(addr)})
+                  Account #{idx} ({shortenAddress(addr)})
                 </option>
               ))}
             </select>
@@ -64,21 +64,21 @@ export default function Navbar({
               {connectionMode === 'metamask' ? '🦊 ' : '🧪 '}
               {shortenAddress(account)}
             </div>
-            <button className="btn-icon" onClick={onRefresh} title="Làm mới dữ liệu">
+            <button className="btn-icon" onClick={onRefresh} title="Refresh Blockchain Data">
               ↻
             </button>
           </div>
         ) : (
           <div className="connect-buttons">
             <button className="btn btn-primary" onClick={onConnectMetaMask}>
-              🦊 Kết nối MetaMask
+              🦊 Connect MetaMask
             </button>
             <button
               className="btn btn-secondary"
               onClick={onConnectGanacheDirect}
-              title="Kết nối trực tiếp tới Ganache http://127.0.0.1:7545 không cần qua popup MetaMask"
+              title="Connect directly to Ganache at http://127.0.0.1:7545 without MetaMask popups"
             >
-              ⚡ Kết nối thẳng Ganache (7545)
+              ⚡ Direct Ganache (7545)
             </button>
           </div>
         )}
@@ -89,17 +89,17 @@ export default function Navbar({
               <button
                 className="btn-link"
                 onClick={onConnectGanacheDirect}
-                title="Đổi sang dùng trực tiếp 10 ví của Ganache"
+                title="Switch to direct 10-account Ganache mode"
               >
-                Đổi sang Ganache RPC
+                Use Ganache RPC
               </button>
             ) : (
               <button
                 className="btn-link"
                 onClick={onConnectMetaMask}
-                title="Đổi sang dùng ví MetaMask"
+                title="Switch to MetaMask browser wallet"
               >
-                Đổi sang MetaMask
+                Use MetaMask
               </button>
             )}
           </div>
@@ -108,4 +108,3 @@ export default function Navbar({
     </header>
   );
 }
-

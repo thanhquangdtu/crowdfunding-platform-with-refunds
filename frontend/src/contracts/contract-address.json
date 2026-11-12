@@ -1,6 +1,5 @@
 {
-  "_comment": "Dia chi va ABI se duoc xuat tu Remix IDE sau khi deploy len Ganache trong TASK-004",
+  "_comment": "Contract address and chain ID configuration for the React Frontend",
   "address": "",
   "chainId": 1337
 }
-

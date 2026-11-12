@@ -4,7 +4,10 @@ import { ethers } from 'ethers';
 export default function ContractConfigBar({
   contractAddress,
   isContractValid,
-  onSaveContractAddress
+  onSaveContractAddress,
+  onDeployContract,
+  isDeploying,
+  canDeploy
 }) {
   const [inputAddr, setInputAddr] = useState(contractAddress || '');
   const [isEditing, setIsEditing] = useState(!contractAddress);
@@ -12,16 +15,16 @@ export default function ContractConfigBar({
 
   useEffect(() => {
     setInputAddr(contractAddress || '');
-    if (!contractAddress) {
-      setIsEditing(true);
+    if (contractAddress && isContractValid) {
+      setIsEditing(false);
     }
-  }, [contractAddress]);
+  }, [contractAddress, isContractValid]);
 
   const handleSave = (e) => {
     e.preventDefault();
     const trimmed = inputAddr.trim();
     if (!ethers.utils.isAddress(trimmed)) {
-      setErrorMsg('Địa chỉ hợp đồng không hợp lệ (phải bắt đầu bằng 0x và đủ 42 ký tự).');
+      setErrorMsg('Invalid contract address (must start with 0x and be 42 characters long).');
       return;
     }
     setErrorMsg('');
@@ -33,30 +36,46 @@ export default function ContractConfigBar({
     <div className={`contract-bar ${isContractValid ? 'contract-valid' : 'contract-invalid'}`}>
       <div className="contract-bar-main">
         <div className="contract-status">
-          <span className="status-label">Hợp đồng Crowdfunding:</span>
+          <span className="status-label">Crowdfunding Contract:</span>
           {contractAddress ? (
             <>
               <code className="contract-code">{contractAddress}</code>
               {isContractValid ? (
-                <span className="badge badge-success">✓ Đã kết nối trên Ganache</span>
+                <span className="badge badge-success">✓ Connected on Ganache</span>
               ) : (
                 <span className="badge badge-danger">
-                  ⚠ Chưa tìm thấy bytecode tại địa chỉ này (Hãy kiểm tra đã Deploy trên Ganache chưa)
+                  ⚠ No contract bytecode at this address (Click "🚀 Auto Deploy" on the right)
                 </span>
               )}
             </>
           ) : (
             <span className="badge badge-warning">
-              Chưa cấu hình địa chỉ Contract (Hãy dán địa chỉ sau khi Deploy trên Remix)
+              No Contract Address configured (Click "🚀 Auto Deploy to Ganache" on the right!)
             </span>
           )}
         </div>
 
-        {!isEditing && (
-          <button className="btn btn-outline btn-sm" onClick={() => setIsEditing(true)}>
-            Đổi địa chỉ Contract
-          </button>
-        )}
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          {canDeploy && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={onDeployContract}
+              disabled={isDeploying}
+            >
+              {isDeploying
+                ? '⏳ Deploying to Ganache...'
+                : isContractValid
+                ? '🚀 Deploy New Contract (1-Click)'
+                : '🚀 Auto Deploy to Ganache (1-Click)'}
+            </button>
+          )}
+          {!isEditing && (
+            <button className="btn btn-outline btn-sm" onClick={() => setIsEditing(true)}>
+              Set Address Manually
+            </button>
+          )}
+        </div>
       </div>
 
       {isEditing && (
@@ -64,12 +83,12 @@ export default function ContractConfigBar({
           <input
             type="text"
             className="input-field"
-            placeholder="Dán địa chỉ Contract vừa deploy trên Remix (VD: 0x...)"
+            placeholder="Paste Contract Address (0x...) or click '🚀 Auto Deploy to Ganache' above"
             value={inputAddr}
             onChange={(e) => setInputAddr(e.target.value)}
           />
           <button type="submit" className="btn btn-primary btn-sm">
-            Lưu & Kết nối
+            Save & Connect
           </button>
           {contractAddress && (
             <button
@@ -81,7 +100,7 @@ export default function ContractConfigBar({
                 setIsEditing(false);
               }}
             >
-              Hủy
+              Cancel
             </button>
           )}
         </form>
@@ -90,4 +109,3 @@ export default function ContractConfigBar({
     </div>
   );
 }
-
