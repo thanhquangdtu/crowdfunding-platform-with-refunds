@@ -132,6 +132,3 @@ By combining **13 Custom Errors**, **Solidity Compiler Optimizer (`runs = 200`)*
 
 ---
 
-## 🎬 7. Presentation & Live Demo Script
-
-- **10-Minute Live Demo Script**: See [`docs/DEMO_SCRIPT_10_MIN.md`](file:///e:/crowdfunding-platform-with-refunds/docs/DEMO_SCRIPT_10_MIN.md)
