@@ -1,6 +1,29 @@
 import React, { useState } from 'react';
+import {
+  Card,
+  Tag,
+  Progress,
+  Descriptions,
+  InputNumber,
+  Button,
+  Space,
+  Alert,
+  Typography,
+  Divider
+} from 'antd';
+import {
+  DollarOutlined,
+  RollbackOutlined,
+  FastForwardOutlined,
+  CheckCircleOutlined,
+  ClockCircleOutlined,
+  CloseCircleOutlined,
+  UserOutlined
+} from '@ant-design/icons';
 import { ethers } from 'ethers';
 import { shortenAddress, formatEth, formatTimeRemaining } from '../utils/format';
+
+const { Text } = Typography;
 
 export default function CampaignCard({
   campaign,
@@ -13,23 +36,13 @@ export default function CampaignCard({
   onFastForward,
   busyActionId
 }) {
-  const [contributeEth, setContributeEth] = useState('1');
+  const [contributeEth, setContributeEth] = useState(1);
   const [localError, setLocalError] = useState('');
 
-  const {
-    id,
-    creator,
-    goal,
-    deadline,
-    totalFunded,
-    withdrawn,
-    myContribution
-  } = campaign;
+  const { id, creator, goal, deadline, totalFunded, withdrawn, myContribution } = campaign;
 
   const isCreator =
-    currentAccount &&
-    creator &&
-    currentAccount.toLowerCase() === creator.toLowerCase();
+    currentAccount && creator && currentAccount.toLowerCase() === creator.toLowerCase();
 
   const isExpired = Number(nowSeconds) >= Number(deadline);
   const goalBN = ethers.BigNumber.from(goal);
@@ -38,35 +51,38 @@ export default function CampaignCard({
   const isGoalMet = fundedBN.gte(goalBN);
   const hasMyContribution = myContribBN.gt(0);
 
-  // Calculate progress percentage
   let progressPercent = 0;
   if (goalBN.gt(0)) {
     progressPercent = fundedBN.mul(10000).div(goalBN).toNumber() / 100;
   }
-  const displayPercent = Math.min(progressPercent, 100);
+  const displayPercent = Math.min(Number(progressPercent.toFixed(1)), 100);
 
-  // Real-time campaign status badge
-  let statusBadge = { text: 'Active', className: 'status-active' };
+  // Status tag configuration
+  let statusTag = { text: 'Active', color: 'processing', icon: <ClockCircleOutlined /> };
+  let progressStatus = 'active';
+
   if (withdrawn) {
-    statusBadge = { text: 'Withdrawn', className: 'status-withdrawn' };
+    statusTag = { text: 'Withdrawn', color: 'default', icon: <CheckCircleOutlined /> };
+    progressStatus = 'success';
   } else if (isExpired) {
     if (isGoalMet) {
-      statusBadge = { text: 'Successful - Ready to Withdraw', className: 'status-success' };
+      statusTag = { text: 'Successful', color: 'success', icon: <CheckCircleOutlined /> };
+      progressStatus = 'success';
     } else {
-      statusBadge = { text: 'Failed - Refunds Open', className: 'status-failed' };
+      statusTag = { text: 'Failed (Refundable)', color: 'error', icon: <CloseCircleOutlined /> };
+      progressStatus = 'exception';
     }
   } else if (isGoalMet) {
-    statusBadge = { text: 'Active (Goal Reached!)', className: 'status-active-met' };
+    statusTag = { text: 'Active (Goal Met)', color: 'cyan', icon: <CheckCircleOutlined /> };
+    progressStatus = 'success';
   }
 
   const isBusy = busyActionId === `campaign-${id}`;
 
-  const handleContributeSubmit = async (e) => {
-    e.preventDefault();
+  const handleContributeSubmit = async () => {
     setLocalError('');
     try {
-      const val = parseFloat(contributeEth);
-      if (isNaN(val) || val <= 0) {
+      if (!contributeEth || Number(contributeEth) <= 0) {
         setLocalError('Contribution amount must be greater than 0 ETH.');
         return;
       }
@@ -78,155 +94,153 @@ export default function CampaignCard({
   };
 
   return (
-    <div className={`card campaign-card ${statusBadge.className}-border`}>
-      <div className="campaign-card-top">
-        <div className="campaign-id-wrap">
-          <span className="campaign-id">Campaign #{id}</span>
-          {isCreator && <span className="creator-tag">👑 Your Campaign</span>}
+    <Card
+      title={
+        <Space size={8}>
+          <span>Campaign #{id}</span>
+          {isCreator && (
+            <Tag icon={<UserOutlined />} color="blue">
+              Creator
+            </Tag>
+          )}
+        </Space>
+      }
+      extra={
+        <Tag icon={statusTag.icon} color={statusTag.color} style={{ margin: 0 }}>
+          {statusTag.text}
+        </Tag>
+      }
+      style={{ height: '100%', display: 'flex', flexDirection: 'column' }}
+      styles={{ body: { flex: 1, display: 'flex', flexDirection: 'column' } }}
+    >
+      <div style={{ marginBottom: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+          <Text strong style={{ fontSize: 16 }}>
+            {formatEth(totalFunded)} ETH
+          </Text>
+          <Text type="secondary">Goal: {formatEth(goal)} ETH</Text>
         </div>
-        <span className={`status-pill ${statusBadge.className}`}>
-          {statusBadge.text}
-        </span>
+        <Progress percent={displayPercent} status={progressStatus} />
       </div>
 
-      <div className="campaign-progress-section">
-        <div className="progress-stats">
-          <div>
-            <span className="funded-amount">{formatEth(totalFunded)} ETH</span>
-            <span className="goal-amount"> / {formatEth(goal)} ETH goal</span>
-          </div>
-          <span className="progress-percentage">{progressPercent.toFixed(1)}%</span>
-        </div>
-
-        <div className="progress-track">
-          <div
-            className={`progress-fill ${isGoalMet ? 'fill-success' : ''}`}
-            style={{ width: `${displayPercent}%` }}
-          />
-        </div>
-      </div>
-
-      <div className="campaign-meta-grid">
-        <div className="meta-item">
-          <span className="meta-label">Creator</span>
-          <span className="meta-value" title={creator}>
+      <Descriptions column={2} size="small" bordered style={{ marginBottom: 16 }}>
+        <Descriptions.Item label="Creator">
+          <Text copyable={{ text: creator }} style={{ fontFamily: 'monospace', fontSize: 12 }}>
             {shortenAddress(creator)}
-          </span>
-        </div>
-
-        <div className="meta-item">
-          <span className="meta-label">Time Remaining</span>
-          <span className={`meta-value ${isExpired ? 'text-expired' : 'text-countdown'}`}>
+          </Text>
+        </Descriptions.Item>
+        <Descriptions.Item label="Time Left">
+          <Text type={isExpired ? 'danger' : undefined} strong={!isExpired}>
             {formatTimeRemaining(deadline, nowSeconds)}
-          </span>
-        </div>
-
-        <div className="meta-item meta-full">
-          <span className="meta-label">Your Contribution:</span>
-          <span className={`meta-value ${hasMyContribution ? 'text-highlight' : ''}`}>
+          </Text>
+        </Descriptions.Item>
+        <Descriptions.Item label="Your Contribution" span={2}>
+          <Text strong={hasMyContribution} style={{ color: hasMyContribution ? '#1677ff' : undefined }}>
             {formatEth(myContribution)} ETH
-          </span>
+          </Text>
+        </Descriptions.Item>
+      </Descriptions>
+
+      <Divider style={{ margin: 'auto 0 12px 0' }} />
+
+      {/* CASE 1: Active campaign -> Contribute */}
+      {!isExpired && (
+        <Space direction="vertical" style={{ width: '100%' }} size={8}>
+          <Space.Compact style={{ width: '100%' }}>
+            <InputNumber
+              style={{ width: '100%' }}
+              min={0.0001}
+              step={0.5}
+              value={contributeEth}
+              onChange={(val) => setContributeEth(val)}
+              disabled={isBusy}
+              addonAfter="ETH"
+              placeholder="Amount"
+            />
+            <Button
+              type="primary"
+              onClick={handleContributeSubmit}
+              loading={isBusy}
+              disabled={!currentAccount}
+            >
+              Contribute
+            </Button>
+          </Space.Compact>
+
+          {onFastForward && (
+            <Button
+              size="small"
+              type="dashed"
+              icon={<FastForwardOutlined />}
+              onClick={() => onFastForward(id, deadline)}
+              disabled={isBusy}
+              block
+            >
+              Fast-Forward Deadline (Demo)
+            </Button>
+          )}
+        </Space>
+      )}
+
+      {/* CASE 2: Expired & Goal Met -> Withdraw */}
+      {isExpired && isGoalMet && (
+        <div>
+          {withdrawn ? (
+            <Alert
+              type="success"
+              showIcon
+              message={`Creator (${shortenAddress(creator)}) withdrew ${formatEth(totalFunded)} ETH.`}
+            />
+          ) : isCreator || connectionMode === 'ganache' ? (
+            <Button
+              type="primary"
+              style={{ backgroundColor: '#52c41a', borderColor: '#52c41a' }}
+              icon={<DollarOutlined />}
+              onClick={() => onWithdraw(id)}
+              loading={isBusy}
+              block
+            >
+              {isCreator
+                ? `Withdraw All Funds (${formatEth(totalFunded)} ETH)`
+                : `Switch to Creator (${shortenAddress(creator)}) & Withdraw`}
+            </Button>
+          ) : (
+            <Alert
+              type="info"
+              showIcon
+              message={`Goal reached! Only creator (${shortenAddress(creator)}) can withdraw funds.`}
+            />
+          )}
         </div>
-      </div>
+      )}
 
-      <div className="campaign-actions">
-        {/* CASE 1: Campaign is still active -> Allow contributions */}
-        {!isExpired && (
-          <>
-            <form className="contribute-form" onSubmit={handleContributeSubmit}>
-              <div className="contribute-input-group">
-                <input
-                  type="number"
-                  step="any"
-                  min="0.0001"
-                  className="input-field"
-                  placeholder="ETH amount..."
-                  value={contributeEth}
-                  onChange={(e) => setContributeEth(e.target.value)}
-                  disabled={isBusy}
-                  required
-                />
-                <span className="unit-suffix">ETH</span>
-              </div>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={isBusy || !currentAccount}
-              >
-                {isBusy ? 'Sending...' : '💎 Contribute'}
-              </button>
-            </form>
+      {/* CASE 3: Expired & Goal Not Met -> Claim Refund */}
+      {isExpired && !isGoalMet && (
+        <div>
+          {hasMyContribution ? (
+            <Button
+              type="primary"
+              danger
+              icon={<RollbackOutlined />}
+              onClick={() => onClaimRefund(id)}
+              loading={isBusy}
+              block
+            >
+              Claim Refund ({formatEth(myContribution)} ETH)
+            </Button>
+          ) : (
+            <Alert
+              type="warning"
+              showIcon
+              message="Campaign failed. Selected wallet has no refundable balance."
+            />
+          )}
+        </div>
+      )}
 
-            {onFastForward && (
-              <button
-                type="button"
-                className="btn btn-outline btn-sm btn-block"
-                style={{ marginTop: '8px' }}
-                onClick={() => onFastForward(id, deadline)}
-                disabled={isBusy}
-              >
-                ⏩ Fast-Forward Deadline Now (Advance Ganache Time for Demo)
-              </button>
-            )}
-          </>
-        )}
-
-        {/* CASE 2: Expired & Goal Met -> Creator Withdrawal */}
-        {isExpired && isGoalMet && (
-          <div className="post-deadline-box">
-            {withdrawn ? (
-              <div className="info-banner banner-withdrawn">
-                ✅ Creator ({shortenAddress(creator)}) has successfully withdrawn{' '}
-                <strong>{formatEth(totalFunded)} ETH</strong>.
-              </div>
-            ) : isCreator || connectionMode === 'ganache' ? (
-              <button
-                type="button"
-                className="btn btn-success btn-block"
-                onClick={() => onWithdraw(id)}
-                disabled={isBusy}
-              >
-                {isBusy
-                  ? 'Withdrawing funds...'
-                  : isCreator
-                  ? `💰 Withdraw All Funds (${formatEth(totalFunded)} ETH)`
-                  : `💰 Switch to Creator (${shortenAddress(creator)}) & Withdraw ${formatEth(totalFunded)} ETH`}
-              </button>
-            ) : (
-              <div className="info-banner banner-success">
-                🎉 Campaign succeeded! Switch to the Creator wallet ({shortenAddress(creator)}) to withdraw funds.
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* CASE 3: Expired & Goal Not Met -> Backer Refund */}
-        {isExpired && !isGoalMet && (
-          <div className="post-deadline-box">
-            {hasMyContribution ? (
-              <button
-                type="button"
-                className="btn btn-warning btn-block"
-                onClick={() => onClaimRefund(id)}
-                disabled={isBusy}
-              >
-                {isBusy
-                  ? 'Claiming refund...'
-                  : `🔄 Claim Refund (${formatEth(myContribution)} ETH)`}
-              </button>
-            ) : (
-              <div className="info-banner banner-failed">
-                ⚠️ Campaign did not reach its goal by the deadline.
-                {currentAccount
-                  ? ' The selected wallet has no refundable balance (switch to a Backer wallet that contributed, or refund was already claimed).'
-                  : ' Connect your wallet to check for refunds.'}
-              </div>
-            )}
-          </div>
-        )}
-
-        {localError && <div className="form-error">{localError}</div>}
-      </div>
-    </div>
+      {localError && (
+        <Alert type="error" message={localError} showIcon style={{ marginTop: 8 }} />
+      )}
+    </Card>
   );
 }

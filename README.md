@@ -56,8 +56,6 @@ crowdfunding-platform-with-refunds/
 │   │   ├── App.jsx                     # Blockchain state management & transaction handlers
 │   │   └── App.css                     # Modern dark-mode styling
 │   └── package.json
-├── docs/
-│   └── DEMO_SCRIPT_10_MIN.md           # 10-minute live presentation & demo script
 ├── package.json                        # Root scripts (dev, deploy, remixd)
 └── README.md                           # Project setup & usage guide (This file)
 ```

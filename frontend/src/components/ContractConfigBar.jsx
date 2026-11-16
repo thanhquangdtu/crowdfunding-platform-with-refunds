@@ -1,5 +1,14 @@
 import React, { useState, useEffect } from 'react';
+import { Card, Space, Typography, Tag, Button, Input, Alert } from 'antd';
+import {
+  RocketOutlined,
+  EditOutlined,
+  CheckCircleOutlined,
+  ExclamationCircleOutlined
+} from '@ant-design/icons';
 import { ethers } from 'ethers';
+
+const { Text } = Typography;
 
 export default function ContractConfigBar({
   contractAddress,
@@ -20,8 +29,7 @@ export default function ContractConfigBar({
     }
   }, [contractAddress, isContractValid]);
 
-  const handleSave = (e) => {
-    e.preventDefault();
+  const handleSave = () => {
     const trimmed = inputAddr.trim();
     if (!ethers.utils.isAddress(trimmed)) {
       setErrorMsg('Invalid contract address (must start with 0x and be 42 characters long).');
@@ -33,79 +41,88 @@ export default function ContractConfigBar({
   };
 
   return (
-    <div className={`contract-bar ${isContractValid ? 'contract-valid' : 'contract-invalid'}`}>
-      <div className="contract-bar-main">
-        <div className="contract-status">
-          <span className="status-label">Crowdfunding Contract:</span>
+    <Card size="small" style={{ marginBottom: 16 }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 12
+        }}
+      >
+        <Space wrap size={8} align="center">
+          <Text strong>Smart Contract:</Text>
           {contractAddress ? (
             <>
-              <code className="contract-code">{contractAddress}</code>
+              <Text code copyable={{ text: contractAddress }}>
+                {contractAddress}
+              </Text>
               {isContractValid ? (
-                <span className="badge badge-success">✓ Connected on Ganache</span>
+                <Tag icon={<CheckCircleOutlined />} color="success">
+                  Connected
+                </Tag>
               ) : (
-                <span className="badge badge-danger">
-                  ⚠ No contract bytecode at this address (Click "🚀 Auto Deploy" on the right)
-                </span>
+                <Tag icon={<ExclamationCircleOutlined />} color="error">
+                  Not deployed at this address
+                </Tag>
               )}
             </>
           ) : (
-            <span className="badge badge-warning">
-              No Contract Address configured (Click "🚀 Auto Deploy to Ganache" on the right!)
-            </span>
+            <Tag icon={<ExclamationCircleOutlined />} color="warning">
+              Not configured
+            </Tag>
           )}
-        </div>
+        </Space>
 
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        <Space wrap size={8}>
           {canDeploy && (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
+            <Button
+              type={isContractValid ? 'default' : 'primary'}
+              icon={<RocketOutlined />}
               onClick={onDeployContract}
-              disabled={isDeploying}
+              loading={isDeploying}
             >
-              {isDeploying
-                ? '⏳ Deploying to Ganache...'
-                : isContractValid
-                ? '🚀 Deploy New Contract (1-Click)'
-                : '🚀 Auto Deploy to Ganache (1-Click)'}
-            </button>
+              {isContractValid ? 'Deploy New Contract' : 'Deploy Contract to Ganache'}
+            </Button>
           )}
           {!isEditing && (
-            <button className="btn btn-outline btn-sm" onClick={() => setIsEditing(true)}>
-              Set Address Manually
-            </button>
+            <Button icon={<EditOutlined />} onClick={() => setIsEditing(true)}>
+              Change Address
+            </Button>
           )}
-        </div>
+        </Space>
       </div>
 
       {isEditing && (
-        <form className="contract-form" onSubmit={handleSave}>
-          <input
-            type="text"
-            className="input-field"
-            placeholder="Paste Contract Address (0x...) or click '🚀 Auto Deploy to Ganache' above"
-            value={inputAddr}
-            onChange={(e) => setInputAddr(e.target.value)}
-          />
-          <button type="submit" className="btn btn-primary btn-sm">
-            Save & Connect
-          </button>
-          {contractAddress && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                setInputAddr(contractAddress);
-                setErrorMsg('');
-                setIsEditing(false);
-              }}
-            >
-              Cancel
-            </button>
+        <div style={{ marginTop: 12 }}>
+          <Space.Compact style={{ width: '100%' }}>
+            <Input
+              placeholder="Paste deployed contract address (0x...)"
+              value={inputAddr}
+              onChange={(e) => setInputAddr(e.target.value)}
+              onPressEnter={handleSave}
+            />
+            <Button type="primary" onClick={handleSave}>
+              Save &amp; Connect
+            </Button>
+            {contractAddress && (
+              <Button
+                onClick={() => {
+                  setInputAddr(contractAddress);
+                  setErrorMsg('');
+                  setIsEditing(false);
+                }}
+              >
+                Cancel
+              </Button>
+            )}
+          </Space.Compact>
+          {errorMsg && (
+            <Alert type="error" message={errorMsg} showIcon style={{ marginTop: 8 }} />
           )}
-        </form>
+        </div>
       )}
-      {errorMsg && <div className="form-error">{errorMsg}</div>}
-    </div>
+    </Card>
   );
 }

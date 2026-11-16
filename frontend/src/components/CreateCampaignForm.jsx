@@ -1,32 +1,30 @@
 import React, { useState } from 'react';
+import { Card, Form, InputNumber, Select, Button, Space, Typography, Row, Col, Alert } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 import { ethers } from 'ethers';
 
+const { Text } = Typography;
+
 export default function CreateCampaignForm({ onCreateCampaign, isSubmitting, disabled }) {
-  const [goalEth, setGoalEth] = useState('1');
-  const [durationVal, setDurationVal] = useState('30');
-  const [durationUnit, setDurationUnit] = useState('1'); // 1=seconds, 60=minutes, 3600=hours, 86400=days
+  const [goalEth, setGoalEth] = useState(1);
+  const [durationVal, setDurationVal] = useState(5);
+  const [durationUnit, setDurationUnit] = useState('60'); // 1=sec, 60=min, 3600=hour, 86400=day
   const [localError, setLocalError] = useState('');
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async () => {
     setLocalError('');
-
     try {
-      const parsedGoal = parseFloat(goalEth);
-      if (isNaN(parsedGoal) || parsedGoal <= 0) {
+      if (!goalEth || Number(goalEth) <= 0) {
         setLocalError('Funding goal (ETH) must be greater than 0.');
         return;
       }
-
-      const parsedDuration = parseInt(durationVal, 10);
-      if (isNaN(parsedDuration) || parsedDuration <= 0) {
+      if (!durationVal || parseInt(durationVal, 10) <= 0) {
         setLocalError('Campaign duration must be a positive integer.');
         return;
       }
 
       const goalWei = ethers.utils.parseEther(goalEth.toString());
-      const durationInSeconds = parsedDuration * parseInt(durationUnit, 10);
-
+      const durationInSeconds = parseInt(durationVal, 10) * parseInt(durationUnit, 10);
       await onCreateCampaign(goalWei, durationInSeconds);
     } catch (err) {
       setLocalError(err.message || 'Invalid input values.');
@@ -34,99 +32,102 @@ export default function CreateCampaignForm({ onCreateCampaign, isSubmitting, dis
   };
 
   return (
-    <section className="card create-campaign-card">
-      <div className="card-header">
-        <h2>🚀 Create New Crowdfunding Campaign</h2>
-        <p className="card-desc">
-          Set an ETH funding goal and duration. If the goal is met by the deadline, the creator can withdraw all funds; otherwise, backers can claim a 100% refund.
-        </p>
-      </div>
-
-      <form className="create-form" onSubmit={handleSubmit}>
-        <div className="form-row">
-          <div className="form-group">
-            <label htmlFor="goalEth">Funding Goal (ETH)</label>
-            <input
-              id="goalEth"
-              type="number"
-              step="any"
-              min="0.0001"
-              className="input-field"
-              placeholder="e.g. 2.5"
-              value={goalEth}
-              onChange={(e) => setGoalEth(e.target.value)}
-              disabled={disabled || isSubmitting}
-              required
-            />
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="durationVal">Campaign Duration</label>
-            <div className="input-with-select">
-              <input
-                id="durationVal"
-                type="number"
-                min="1"
-                className="input-field"
-                placeholder="e.g. 30"
-                value={durationVal}
-                onChange={(e) => setDurationVal(e.target.value)}
+    <Card
+      title="Create New Campaign"
+      extra={
+        <Space size={8} wrap>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            Quick presets:
+          </Text>
+          <Button
+            size="small"
+            onClick={() => {
+              setGoalEth(1);
+              setDurationVal(30);
+              setDurationUnit('1');
+            }}
+          >
+            1 ETH / 30s (Success Test)
+          </Button>
+          <Button
+            size="small"
+            onClick={() => {
+              setGoalEth(10);
+              setDurationVal(30);
+              setDurationUnit('1');
+            }}
+          >
+            10 ETH / 30s (Refund Test)
+          </Button>
+        </Space>
+      }
+      style={{ marginBottom: 20 }}
+    >
+      <Form layout="vertical" onFinish={handleSubmit}>
+        <Row gutter={16} align="bottom">
+          <Col xs={24} sm={8}>
+            <Form.Item label="Funding Goal (ETH)" style={{ marginBottom: 8 }}>
+              <InputNumber
+                style={{ width: '100%' }}
+                min={0.0001}
+                step={0.5}
+                value={goalEth}
+                onChange={(val) => setGoalEth(val)}
                 disabled={disabled || isSubmitting}
-                required
+                placeholder="e.g. 1.0"
+                addonAfter="ETH"
               />
-              <select
-                className="select-field"
-                value={durationUnit}
-                onChange={(e) => setDurationUnit(e.target.value)}
-                disabled={disabled || isSubmitting}
+            </Form.Item>
+          </Col>
+
+          <Col xs={24} sm={10}>
+            <Form.Item label="Duration" style={{ marginBottom: 8 }}>
+              <Space.Compact style={{ width: '100%' }}>
+                <InputNumber
+                  style={{ width: '55%' }}
+                  min={1}
+                  precision={0}
+                  value={durationVal}
+                  onChange={(val) => setDurationVal(val)}
+                  disabled={disabled || isSubmitting}
+                  placeholder="e.g. 5"
+                />
+                <Select
+                  style={{ width: '45%' }}
+                  value={durationUnit}
+                  onChange={(val) => setDurationUnit(val)}
+                  disabled={disabled || isSubmitting}
+                  options={[
+                    { value: '1', label: 'Seconds' },
+                    { value: '60', label: 'Minutes' },
+                    { value: '3600', label: 'Hours' },
+                    { value: '86400', label: 'Days' }
+                  ]}
+                />
+              </Space.Compact>
+            </Form.Item>
+          </Col>
+
+          <Col xs={24} sm={6}>
+            <Form.Item style={{ marginBottom: 8 }}>
+              <Button
+                type="primary"
+                htmlType="submit"
+                icon={<PlusOutlined />}
+                loading={isSubmitting}
+                disabled={disabled}
+                block
               >
-                <option value="1">Seconds (Quick Demo)</option>
-                <option value="60">Minutes</option>
-                <option value="3600">Hours</option>
-                <option value="86400">Days</option>
-              </select>
-            </div>
-          </div>
+                Create Campaign
+              </Button>
+            </Form.Item>
+          </Col>
+        </Row>
 
-          <div className="form-group form-submit-group">
-            <button
-              type="submit"
-              className="btn btn-primary btn-block"
-              disabled={disabled || isSubmitting}
-            >
-              {isSubmitting ? 'Creating on Blockchain...' : '+ Create Campaign'}
-            </button>
-          </div>
-        </div>
-
-        <div className="quick-presets">
-          <span>Quick Demo Presets:</span>
-          <button
-            type="button"
-            className="btn-preset"
-            onClick={() => {
-              setGoalEth('1');
-              setDurationVal('30');
-              setDurationUnit('1');
-            }}
-          >
-            Goal 1 ETH - 30s (Test Successful Withdraw)
-          </button>
-          <button
-            type="button"
-            className="btn-preset"
-            onClick={() => {
-              setGoalEth('10');
-              setDurationVal('30');
-              setDurationUnit('1');
-            }}
-          >
-            Goal 10 ETH - 30s (Test Failed Refund)
-          </button>
-        </div>
-
-        {localError && <div className="form-error">{localError}</div>}
-      </form>
-    </section>
+        {localError && (
+          <Alert type="error" message={localError} showIcon style={{ marginTop: 8 }} />
+        )}
+      </Form>
+    </Card>
   );
 }

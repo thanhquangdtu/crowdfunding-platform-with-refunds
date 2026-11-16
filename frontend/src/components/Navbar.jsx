@@ -1,5 +1,17 @@
 import React from 'react';
+import { Layout, Typography, Space, Button, Select, Tag, Tooltip } from 'antd';
+import {
+  WalletOutlined,
+  ReloadOutlined,
+  ApiOutlined,
+  SwapOutlined,
+  CheckCircleOutlined,
+  WarningOutlined
+} from '@ant-design/icons';
 import { shortenAddress } from '../utils/format';
+
+const { Header } = Layout;
+const { Title, Text } = Typography;
 
 export default function Navbar({
   account,
@@ -16,95 +28,96 @@ export default function Navbar({
   const isGanacheChain = chainId === 1337 || chainId === 5777;
 
   return (
-    <header className="navbar">
-      <div className="navbar-brand">
-        <div className="logo-icon">⚡</div>
+    <Header className="app-header">
+      <Space align="center" size={12}>
+        <WalletOutlined style={{ fontSize: 22, color: '#1677ff' }} />
         <div>
-          <h1 className="brand-title">Crowdfund DApp</h1>
-          <span className="brand-subtitle">Decentralized Crowdfunding & Automatic Refunds</span>
+          <Title level={4} style={{ margin: 0, lineHeight: 1.2 }}>
+            Crowdfund DApp
+          </Title>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            Decentralized Crowdfunding &amp; Refunds
+          </Text>
         </div>
-      </div>
+      </Space>
 
-      <div className="navbar-actions">
+      <Space wrap size={10} align="center">
         {chainId && (
-          <div className={`network-badge ${isGanacheChain ? 'network-ok' : 'network-warn'}`}>
-            <span className="dot" />
-            {isGanacheChain
-              ? `Ganache (Chain ID: ${chainId})`
-              : `Wrong Network (Chain ID: ${chainId})`}
+          <Tag
+            icon={isGanacheChain ? <CheckCircleOutlined /> : <WarningOutlined />}
+            color={isGanacheChain ? 'success' : 'warning'}
+            style={{ margin: 0, padding: '4px 10px', fontSize: 13 }}
+          >
+            {isGanacheChain ? `Ganache (Chain ${chainId})` : `Wrong Network (${chainId})`}
             {!isGanacheChain && connectionMode === 'metamask' && (
-              <button className="btn-xs" onClick={onSwitchNetwork}>
-                Switch to Ganache
-              </button>
+              <Button
+                type="link"
+                size="small"
+                onClick={onSwitchNetwork}
+                style={{ padding: '0 0 0 6px', height: 'auto' }}
+              >
+                Switch
+              </Button>
             )}
-          </div>
+          </Tag>
         )}
 
         {connectionMode === 'ganache' && ganacheAccounts.length > 0 && (
-          <div className="account-switcher">
-            <label className="switcher-label">Ganache Wallet:</label>
-            <select
-              className="account-select"
-              value={account || ''}
-              onChange={(e) => onSelectGanacheAccount(e.target.value)}
-            >
-              {ganacheAccounts.map((addr, idx) => (
-                <option key={addr} value={addr}>
-                  Account #{idx} ({shortenAddress(addr)})
-                </option>
-              ))}
-            </select>
-          </div>
+          <Space size={6}>
+            <Text type="secondary" style={{ fontSize: 13 }}>
+              Wallet:
+            </Text>
+            <Select
+              value={account || undefined}
+              onChange={onSelectGanacheAccount}
+              style={{ width: 200 }}
+              options={ganacheAccounts.map((addr, idx) => ({
+                value: addr,
+                label: `Account #${idx} (${shortenAddress(addr)})`
+              }))}
+            />
+          </Space>
         )}
 
         {account ? (
-          <div className="wallet-info">
-            <div className="wallet-balance">{Number(balance).toFixed(4)} ETH</div>
-            <div className="wallet-address" title={account}>
-              {connectionMode === 'metamask' ? '🦊 ' : '🧪 '}
-              {shortenAddress(account)}
-            </div>
-            <button className="btn-icon" onClick={onRefresh} title="Refresh Blockchain Data">
-              ↻
-            </button>
-          </div>
+          <Space size={8} align="center">
+            <Tag color="blue" style={{ margin: 0, padding: '4px 10px', fontSize: 13, fontWeight: 500 }}>
+              {Number(balance).toFixed(4)} ETH
+            </Tag>
+
+            <Tooltip title={account}>
+              <Tag style={{ margin: 0, padding: '4px 10px', fontSize: 13, fontFamily: 'monospace' }}>
+                {connectionMode === 'metamask' ? 'MetaMask: ' : ''}
+                {shortenAddress(account)}
+              </Tag>
+            </Tooltip>
+
+            <Tooltip title="Refresh blockchain data">
+              <Button icon={<ReloadOutlined />} onClick={onRefresh} />
+            </Tooltip>
+          </Space>
         ) : (
-          <div className="connect-buttons">
-            <button className="btn btn-primary" onClick={onConnectMetaMask}>
-              🦊 Connect MetaMask
-            </button>
-            <button
-              className="btn btn-secondary"
-              onClick={onConnectGanacheDirect}
-              title="Connect directly to Ganache at http://127.0.0.1:7545 without MetaMask popups"
-            >
-              ⚡ Direct Ganache (7545)
-            </button>
-          </div>
+          <Space size={8}>
+            <Button type="primary" icon={<WalletOutlined />} onClick={onConnectMetaMask}>
+              Connect MetaMask
+            </Button>
+            <Button icon={<ApiOutlined />} onClick={onConnectGanacheDirect}>
+              Connect Ganache (7545)
+            </Button>
+          </Space>
         )}
 
         {account && (
-          <div className="mode-toggle">
-            {connectionMode === 'metamask' ? (
-              <button
-                className="btn-link"
-                onClick={onConnectGanacheDirect}
-                title="Switch to direct 10-account Ganache mode"
-              >
-                Use Ganache RPC
-              </button>
-            ) : (
-              <button
-                className="btn-link"
-                onClick={onConnectMetaMask}
-                title="Switch to MetaMask browser wallet"
-              >
-                Use MetaMask
-              </button>
-            )}
-          </div>
+          <Button
+            type="default"
+            size="small"
+            icon={<SwapOutlined />}
+            onClick={connectionMode === 'metamask' ? onConnectGanacheDirect : onConnectMetaMask}
+          >
+            {connectionMode === 'metamask' ? 'Use Ganache RPC' : 'Use MetaMask'}
+          </Button>
         )}
-      </div>
-    </header>
+      </Space>
+    </Header>
   );
 }
