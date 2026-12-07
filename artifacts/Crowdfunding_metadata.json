@@ -404,34 +404,34 @@
 			}
 		],
 		"devdoc": {
-			"details": "Tuân thủ quy tắc Checks-Effects-Interactions (CEI), tích hợp ReentrancyGuard và tối ưu gas với Custom Errors.",
+			"details": "Follows Checks-Effects-Interactions (CEI), integrates ReentrancyGuard, and optimizes gas with Custom Errors.",
 			"kind": "dev",
 			"methods": {
 				"claimRefund(uint256)": {
-					"details": "Áp dụng cơ chế Pull Payment; reset số dư về 0 trước khi chuyển tiền để chống double refund.",
+					"details": "Uses the Pull-over-Push pattern; resets contribution balance to 0 before transferring ETH.",
 					"params": {
-						"campaignId": "ID của chiến dịch."
+						"campaignId": "ID of the failed campaign."
 					}
 				},
 				"contribute(uint256)": {
-					"details": "Người góp có thể đóng góp nhiều lần trước hạn chót.",
+					"details": "Backers can contribute multiple times before the deadline.",
 					"params": {
-						"campaignId": "ID của chiến dịch muốn đóng góp."
+						"campaignId": "ID of the target campaign."
 					}
 				},
 				"createCampaign(uint256,uint256)": {
 					"params": {
-						"durationInSeconds": "Thời gian diễn ra chiến dịch tính bằng giây (phải > 0).",
-						"goal": "Mục tiêu cần đạt (tính bằng Wei, phải > 0)."
+						"durationInSeconds": "Campaign duration in seconds from now (must be > 0).",
+						"goal": "Target funding amount in Wei (must be > 0)."
 					},
 					"returns": {
-						"campaignId": "ID định danh của chiến dịch mới tạo."
+						"campaignId": "The ID of the newly created campaign."
 					}
 				},
 				"withdraw(uint256)": {
-					"details": "Chỉ Creator được rút, phải sau hạn chót và đạt mục tiêu; chỉ rút 1 lần duy nhất.",
+					"details": "Only callable by creator, after deadline, when totalFunded >= goal, and only once.",
 					"params": {
-						"campaignId": "ID của chiến dịch."
+						"campaignId": "ID of the campaign."
 					}
 				}
 			},
@@ -442,31 +442,31 @@
 			"kind": "user",
 			"methods": {
 				"claimRefund(uint256)": {
-					"notice": "Người góp tự nhận lại tiền khi chiến dịch thất bại (không đạt mục tiêu sau hạn chót)."
+					"notice": "Allows a backer to claim a full refund if the campaign failed to meet its goal by the deadline."
 				},
 				"contribute(uint256)": {
-					"notice": "Đóng góp ETH vào một chiến dịch đang diễn ra."
+					"notice": "Contributes ETH to an active campaign."
 				},
 				"createCampaign(uint256,uint256)": {
-					"notice": "Khởi tạo một chiến dịch gây quỹ mới."
+					"notice": "Creates a new crowdfunding campaign."
 				},
 				"getCampaign(uint256)": {
-					"notice": "Lấy thông tin chi tiết của một chiến dịch."
+					"notice": "Returns full details of a campaign by ID."
 				},
 				"getCampaignState(uint256)": {
-					"notice": "Xác định trạng thái hiện tại của một chiến dịch."
+					"notice": "Returns the computed lifecycle state of a campaign."
 				},
 				"getCampaignsCount()": {
-					"notice": "Lấy tổng số lượng chiến dịch đã được khởi tạo."
+					"notice": "Returns the total number of campaigns created."
 				},
 				"getContribution(uint256,address)": {
-					"notice": "Tra cứu số tiền một backer đã đóng góp vào một chiến dịch cụ thể."
+					"notice": "Returns the amount contributed by a specific backer to a campaign."
 				},
 				"withdraw(uint256)": {
-					"notice": "Người tạo chiến dịch rút toàn bộ tiền khi gây quỹ thành công."
+					"notice": "Allows the campaign creator to withdraw all raised funds once a successful campaign ends."
 				}
 			},
-			"notice": "Nền tảng gây quỹ cộng đồng có cơ chế hoàn tiền (Crowdfunding Platform with Refunds).",
+			"notice": "Decentralized Crowdfunding Platform with Automatic Refunds (Pull-over-Push pattern).",
 			"version": 1
 		}
 	},
@@ -487,11 +487,11 @@
 	},
 	"sources": {
 		"contracts/Crowdfunding.sol": {
-			"keccak256": "0xc6c3b0c88ab028e4c9cc4dd997db0894311a2fe5347fc9e4e157882923402382",
+			"keccak256": "0xcb4848606100b6562ff7a486ab6ede48e6eb232403a4f117e80d80572a096a26",
 			"license": "MIT",
 			"urls": [
-				"bzz-raw://c170d6e6dea4110361482e908e364fab34aa73f7b51375e5fb48f27adb32a221",
-				"dweb:/ipfs/QmU7NnC188VkDCKVc69CzSR9eQB9TtJYhZUyJo8r8hQESn"
+				"bzz-raw://5873d22adc76f47bfa59a1540a9a66a63b49665a70236d769e0d42e0932d8a61",
+				"dweb:/ipfs/QmVdwnFsBVQoBH7oDKinE5aM6ZRJ4WqSySnbBkWMZtm2Jz"
 			]
 		}
 	},

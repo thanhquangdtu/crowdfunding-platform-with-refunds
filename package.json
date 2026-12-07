@@ -6,6 +6,7 @@
     "remixd": "remixd -s . --remix-ide https://app.remix.live",
     "remixd:npx": "npx @remix-project/remixd -s . --remix-ide https://app.remix.live",
     "deploy": "node scripts/deploy-ganache.cjs",
+    "gas": "node scripts/compare-gas.cjs",
     "dev": "npm --prefix frontend run dev"
   },
   "keywords": [

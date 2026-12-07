@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   ConfigProvider,
   Layout,
@@ -18,15 +18,41 @@ import Navbar from './components/Navbar';
 import ContractConfigBar from './components/ContractConfigBar';
 import CreateCampaignForm from './components/CreateCampaignForm';
 import CampaignCard from './components/CampaignCard';
+import GasComparisonCard from './components/GasComparisonCard';
 import contractAddressConfig from './contracts/contract-address.json';
 import crowdfundingArtifact from './contracts/Crowdfunding.json';
+import unoptimizedArtifact from './contracts/CrowdfundingV1_Unoptimized.json';
 import { parseContractError } from './utils/format';
 import './App.css';
 
 const { Content } = Layout;
 
 const GANACHE_RPC_URL = 'http://127.0.0.1:7545';
-const STORAGE_KEY_CONTRACT = 'crowdfunding_contract_address';
+const CONTRACT_VERSIONS = {
+  v1: {
+    label: 'V1 Unoptimized',
+    artifact: unoptimizedArtifact,
+    addressKey: 'crowdfunding_contract_address_v1',
+    contributionGetter: 'contributions'
+  },
+  v2: {
+    label: 'V2 Optimized',
+    artifact: crowdfundingArtifact,
+    addressKey: 'crowdfunding_contract_address',
+    contributionGetter: 'getContribution'
+  }
+};
+const VERSION_KEY = 'crowdfunding_contract_version';
+const VERSION_OPTIONS = Object.entries(CONTRACT_VERSIONS).map(([value, { label }]) => ({ value, label }));
+
+function loadContractAddress(version) {
+  const saved = localStorage.getItem(CONTRACT_VERSIONS[version].addressKey);
+  if (saved && ethers.utils.isAddress(saved)) return saved;
+  if (version === 'v2' && ethers.utils.isAddress(contractAddressConfig.address)) {
+    return contractAddressConfig.address;
+  }
+  return '';
+}
 
 let autoDeployInFlight = false;
 
@@ -41,14 +67,12 @@ export default function App() {
   const [connectionMode, setConnectionMode] = useState(''); // 'metamask' | 'ganache'
   const [ganacheAccounts, setGanacheAccounts] = useState([]);
 
-  const [contractAddress, setContractAddress] = useState(() => {
-    const saved = localStorage.getItem(STORAGE_KEY_CONTRACT);
-    if (saved && ethers.utils.isAddress(saved)) return saved;
-    if (contractAddressConfig.address && ethers.utils.isAddress(contractAddressConfig.address)) {
-      return contractAddressConfig.address;
-    }
-    return '';
-  });
+  const [version, setVersion] = useState(() => localStorage.getItem(VERSION_KEY) === 'v1' ? 'v1' : 'v2');
+  const selectedVersion = useRef(version);
+  const campaignRequest = useRef(0);
+  const contractVersion = CONTRACT_VERSIONS[version];
+  const { artifact, addressKey } = contractVersion;
+  const [contractAddress, setContractAddress] = useState(() => loadContractAddress(version));
 
   const [isContractValid, setIsContractValid] = useState(false);
   const [isDeploying, setIsDeploying] = useState(false);
@@ -125,10 +149,19 @@ export default function App() {
 
   // Fetch all campaigns from Smart Contract
   const fetchCampaigns = useCallback(
-    async (activeProvider = provider, activeAccount = account, targetAddress = contractAddress) => {
+    async (
+      activeProvider = provider,
+      activeAccount = account,
+      targetAddress = contractAddress,
+      targetVersion = version
+    ) => {
+      if (targetVersion !== selectedVersion.current) return false;
+      const requestId = ++campaignRequest.current;
+
       if (!activeProvider || !targetAddress || !ethers.utils.isAddress(targetAddress)) {
         setIsContractValid(false);
         setCampaigns([]);
+        setIsLoadingCampaigns(false);
         return false;
       }
 
@@ -136,24 +169,38 @@ export default function App() {
       try {
         const code = await activeProvider.getCode(targetAddress);
         if (!code || code === '0x' || code === '0x0') {
-          setIsContractValid(false);
-          setCampaigns([]);
-          setIsLoadingCampaigns(false);
+          if (requestId === campaignRequest.current) {
+            setIsContractValid(false);
+            setCampaigns([]);
+          }
           return false;
         }
 
-        setIsContractValid(true);
-        const contract = new ethers.Contract(targetAddress, crowdfundingArtifact.abi, activeProvider);
+        const { artifact: targetArtifact, contributionGetter: readContribution } = CONTRACT_VERSIONS[targetVersion];
+        const contract = new ethers.Contract(targetAddress, targetArtifact.abi, activeProvider);
         const countBN = await contract.getCampaignsCount();
         const count = countBN.toNumber();
+        const backer = activeAccount && ethers.utils.isAddress(activeAccount)
+          ? activeAccount
+          : ethers.constants.AddressZero;
+        if (targetVersion === 'v1') {
+          const v2Contract = new ethers.Contract(targetAddress, crowdfundingArtifact.abi, activeProvider);
+          // Only V2 exposes getContribution. V1 reverts with empty data for that selector.
+          const hasV2Getter = await v2Contract.getContribution(0, backer).then(
+            () => true,
+            (error) => {
+              if (error.code === ethers.errors.CALL_EXCEPTION && error.data === '0x') return false;
+              throw error;
+            }
+          );
+          if (hasV2Getter) throw new Error('This address contains a V2 contract.');
+        }
+        const firstContribution = await contract[readContribution](0, backer);
 
         const loaded = [];
         for (let i = 0; i < count; i++) {
           const data = await contract.getCampaign(i);
-          let myContrib = ethers.BigNumber.from(0);
-          if (activeAccount && ethers.utils.isAddress(activeAccount)) {
-            myContrib = await contract.getContribution(i, activeAccount);
-          }
+          const myContrib = i === 0 ? firstContribution : await contract[readContribution](i, backer);
           loaded.push({
             id: i,
             creator: data.creator,
@@ -165,17 +212,23 @@ export default function App() {
           });
         }
 
-        setCampaigns(loaded.reverse());
+        if (requestId === campaignRequest.current) {
+          setIsContractValid(true);
+          setCampaigns(loaded.reverse());
+        }
         return true;
       } catch (err) {
         console.error('Failed to load campaigns:', err);
-        setIsContractValid(false);
+        if (requestId === campaignRequest.current) {
+          setIsContractValid(false);
+          setCampaigns([]);
+        }
         return false;
       } finally {
-        setIsLoadingCampaigns(false);
+        if (requestId === campaignRequest.current) setIsLoadingCampaigns(false);
       }
     },
-    [provider, account, contractAddress]
+    [provider, account, contractAddress, version]
   );
 
   // Deploy Crowdfunding Contract to Ganache
@@ -184,44 +237,41 @@ export default function App() {
     customProvider = provider,
     customAccount = account
   ) => {
+    if (version !== selectedVersion.current) return null;
     if (!customSigner || !customProvider) {
       showNotice('error', 'Please connect to Ganache or MetaMask before deploying.');
       return null;
     }
 
-    if (!crowdfundingArtifact.bytecode) {
-      showNotice('error', 'Bytecode not found in Crowdfunding.json.');
-      return null;
-    }
-
-    const net = await customProvider.getNetwork();
-    if (net.chainId !== 1337 && net.chainId !== 5777) {
-      showNotice(
-        'error',
-        `Safety Block: Wallet is on Chain ID ${net.chainId} (not Ganache). Switch MetaMask to Ganache (1337).`
-      );
-      return null;
-    }
-
     setIsDeploying(true);
     try {
+      const net = await customProvider.getNetwork();
+      if (net.chainId !== 1337 && net.chainId !== 5777) {
+        showNotice(
+          'error',
+          `Safety Block: Wallet is on Chain ID ${net.chainId} (not Ganache). Switch MetaMask to Ganache (1337).`
+        );
+        return null;
+      }
+
       const factory = new ethers.ContractFactory(
-        crowdfundingArtifact.abi,
-        crowdfundingArtifact.bytecode,
+        artifact.abi,
+        artifact.bytecode,
         customSigner
       );
       const deployedContract = await factory.deploy({ gasLimit: 3000000 });
       await deployedContract.deployTransaction.wait();
 
       const newAddr = deployedContract.address;
-      localStorage.setItem(STORAGE_KEY_CONTRACT, newAddr);
+      localStorage.setItem(addressKey, newAddr);
       setContractAddress(newAddr);
-      setIsContractValid(true);
+      setIsContractValid(false);
+      setCampaigns([]);
 
       await refreshAccountAndClock(customProvider, customAccount);
       await fetchCampaigns(customProvider, customAccount, newAddr);
 
-      showNotice('success', `Contract deployed at ${newAddr}`);
+      showNotice('success', `${contractVersion.label} deployed at ${newAddr}`);
       return newAddr;
     } catch (err) {
       console.error('Contract deployment failed:', err);
@@ -294,7 +344,7 @@ export default function App() {
 
       await refreshAccountAndClock(rpcProvider, firstAcc);
 
-      const savedAddr = localStorage.getItem(STORAGE_KEY_CONTRACT) || contractAddress;
+      const savedAddr = loadContractAddress(version);
       const valid = await fetchCampaigns(rpcProvider, firstAcc, savedAddr);
 
       if (!valid && !autoDeployInFlight) {
@@ -391,13 +441,34 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const handleSelectVersion = (nextVersion) => {
+    if (nextVersion === selectedVersion.current || isDeploying || isCreating || busyActionId) return;
+    selectedVersion.current = nextVersion;
+    ++campaignRequest.current;
+    localStorage.setItem(VERSION_KEY, nextVersion);
+    const nextAddress = loadContractAddress(nextVersion);
+    setVersion(nextVersion);
+    setContractAddress(nextAddress);
+    setIsContractValid(false);
+    setCampaigns([]);
+    setFilterState('ALL');
+    fetchCampaigns(provider, account, nextAddress, nextVersion);
+  };
+
   const handleSaveContractAddress = async (newAddr) => {
-    localStorage.setItem(STORAGE_KEY_CONTRACT, newAddr);
-    setContractAddress(newAddr);
     if (provider) {
-      await fetchCampaigns(provider, account, newAddr);
+      const valid = await fetchCampaigns(provider, account, newAddr);
+      if (version !== selectedVersion.current) return false;
+      if (!valid) {
+        await fetchCampaigns(provider, account, contractAddress);
+        showNotice('error', `Could not connect to ${contractVersion.label} at ${newAddr}.`);
+        return false;
+      }
     }
+    localStorage.setItem(addressKey, newAddr);
+    setContractAddress(newAddr);
     showNotice('info', `Updated contract address: ${newAddr}`);
+    return true;
   };
 
   const handleRefreshAll = async () => {
@@ -415,7 +486,7 @@ export default function App() {
 
     setIsCreating(true);
     try {
-      const contract = new ethers.Contract(contractAddress, crowdfundingArtifact.abi, signer);
+      const contract = new ethers.Contract(contractAddress, artifact.abi, signer);
       const tx = await contract.createCampaign(goalWei, durationInSeconds, { gasLimit: 300000 });
       await tx.wait();
 
@@ -434,7 +505,7 @@ export default function App() {
 
     setBusyActionId(`campaign-${campaignId}`);
     try {
-      const contract = new ethers.Contract(contractAddress, crowdfundingArtifact.abi, signer);
+      const contract = new ethers.Contract(contractAddress, artifact.abi, signer);
       const tx = await contract.contribute(campaignId, { value: weiAmount, gasLimit: 300000 });
       await tx.wait();
 
@@ -490,7 +561,7 @@ export default function App() {
         }
       }
 
-      const contract = new ethers.Contract(contractAddress, crowdfundingArtifact.abi, activeSigner);
+      const contract = new ethers.Contract(contractAddress, artifact.abi, activeSigner);
       const tx = await contract.withdraw(campaignId, { gasLimit: 300000 });
       await tx.wait();
 
@@ -514,7 +585,7 @@ export default function App() {
         await syncGanacheClockPastDeadline(targetCampaign.deadline);
       }
 
-      const contract = new ethers.Contract(contractAddress, crowdfundingArtifact.abi, signer);
+      const contract = new ethers.Contract(contractAddress, artifact.abi, signer);
       const tx = await contract.claimRefund(campaignId, { gasLimit: 300000 });
       await tx.wait();
 
@@ -580,8 +651,14 @@ export default function App() {
 
         <Content className="app-content">
           <ContractConfigBar
+            key={version}
+            version={version}
+            versionOptions={VERSION_OPTIONS}
+            onSelectVersion={handleSelectVersion}
+            canSelectVersion={!isDeploying && !isCreating && !busyActionId && !isLoadingCampaigns}
             contractAddress={contractAddress}
             isContractValid={isContractValid}
+            isLoadingContract={isLoadingCampaigns}
             onSaveContractAddress={handleSaveContractAddress}
             onDeployContract={() => handleDeployContract(signer, provider, account)}
             isDeploying={isDeploying}
@@ -634,9 +711,13 @@ export default function App() {
               ]}
             />
 
-            {!isContractValid ? (
+            {isLoadingCampaigns && campaigns.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '40px 0' }}>
+                <Spin tip="Loading campaigns from Blockchain..." />
+              </div>
+            ) : !isContractValid ? (
               <Empty
-                description="No Smart Contract deployed on Ganache yet"
+                description={`No ${contractVersion.label} contract connected`}
                 style={{ padding: '32px 0' }}
               >
                 <Button
@@ -649,10 +730,6 @@ export default function App() {
                   Deploy Contract to Ganache
                 </Button>
               </Empty>
-            ) : isLoadingCampaigns && campaigns.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '40px 0' }}>
-                <Spin tip="Loading campaigns from Blockchain..." />
-              </div>
             ) : filteredCampaigns.length === 0 ? (
               <Empty description="No campaigns found" style={{ padding: '32px 0' }} />
             ) : (
@@ -675,6 +752,7 @@ export default function App() {
               </Row>
             )}
           </Card>
+          <GasComparisonCard />
         </Content>
       </Layout>
     </ConfigProvider>

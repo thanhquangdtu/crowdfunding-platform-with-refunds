@@ -40,6 +40,29 @@ body {
   padding: 24px;
 }
 
+.gas-comparison-scroll {
+  margin-top: 12px;
+  overflow-x: auto;
+}
+
+.gas-comparison-table {
+  width: 100%;
+  min-width: 500px;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.gas-comparison-table th,
+.gas-comparison-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.gas-comparison-table thead {
+  background: #fafafa;
+}
+
 @media (max-width: 768px) {
   .app-header {
     padding: 12px 16px;

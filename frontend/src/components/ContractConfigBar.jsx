@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Card, Space, Typography, Tag, Button, Input, Alert } from 'antd';
+import { Card, Space, Typography, Tag, Button, Input, Alert, Segmented } from 'antd';
 import {
   RocketOutlined,
   EditOutlined,
@@ -11,8 +11,13 @@ import { ethers } from 'ethers';
 const { Text } = Typography;
 
 export default function ContractConfigBar({
+  version,
+  versionOptions,
+  onSelectVersion,
+  canSelectVersion,
   contractAddress,
   isContractValid,
+  isLoadingContract,
   onSaveContractAddress,
   onDeployContract,
   isDeploying,
@@ -21,6 +26,7 @@ export default function ContractConfigBar({
   const [inputAddr, setInputAddr] = useState(contractAddress || '');
   const [isEditing, setIsEditing] = useState(!contractAddress);
   const [errorMsg, setErrorMsg] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     setInputAddr(contractAddress || '');
@@ -29,19 +35,34 @@ export default function ContractConfigBar({
     }
   }, [contractAddress, isContractValid]);
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (isSaving) return;
     const trimmed = inputAddr.trim();
     if (!ethers.utils.isAddress(trimmed)) {
       setErrorMsg('Invalid contract address (must start with 0x and be 42 characters long).');
       return;
     }
     setErrorMsg('');
-    onSaveContractAddress(trimmed);
-    setIsEditing(false);
+    setIsSaving(true);
+    try {
+      if (await onSaveContractAddress(trimmed)) setIsEditing(false);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
     <Card size="small" style={{ marginBottom: 16 }}>
+      <Space wrap style={{ marginBottom: 12 }}>
+        <Text strong>Contract version</Text>
+        <Segmented
+          aria-label="Contract version"
+          options={versionOptions}
+          value={version}
+          onChange={onSelectVersion}
+          disabled={!canSelectVersion || isSaving}
+        />
+      </Space>
       <div
         style={{
           display: 'flex',
@@ -58,7 +79,9 @@ export default function ContractConfigBar({
               <Text code copyable={{ text: contractAddress }}>
                 {contractAddress}
               </Text>
-              {isContractValid ? (
+              {isLoadingContract ? (
+                <Tag>Checking connection</Tag>
+              ) : isContractValid ? (
                 <Tag icon={<CheckCircleOutlined />} color="success">
                   Connected
                 </Tag>
@@ -82,6 +105,7 @@ export default function ContractConfigBar({
               icon={<RocketOutlined />}
               onClick={onDeployContract}
               loading={isDeploying}
+              disabled={isLoadingContract}
             >
               {isContractValid ? 'Deploy New Contract' : 'Deploy Contract to Ganache'}
             </Button>
@@ -103,7 +127,7 @@ export default function ContractConfigBar({
               onChange={(e) => setInputAddr(e.target.value)}
               onPressEnter={handleSave}
             />
-            <Button type="primary" onClick={handleSave}>
+            <Button type="primary" onClick={handleSave} loading={isSaving}>
               Save &amp; Connect
             </Button>
             {contractAddress && (

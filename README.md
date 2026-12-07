@@ -97,6 +97,12 @@ npm run dev
      - Switch to **`Account #1`**, contribute `2` ETH (only 20% of the 10 ETH goal).
      - Click **`⏩ Fast-Forward Deadline Now`** (or wait 30 seconds) ➔ Click **`🔄 Claim Refund (2 ETH)`** to receive your full 2 ETH back!
 
+### Demo Either Contract Version
+
+1. In **Contract version**, choose **V1 Unoptimized** or **V2 Optimized**. The app remembers the deployed address for each version in the browser.
+2. If the selected version has no connected address, click **Deploy Contract to Ganache**, then run the campaign flow above. The **Smart Contract** bar displays the address for the selected version.
+3. Open Ganache's **Transactions** tab and select a deployment or campaign transaction. Match the contract address shown in the app with the transaction details and check **Gas Used**.
+
 ---
 
 ## 🧪 5. Running Automated Unit Tests (17/17 PASS on Remix IDE)
@@ -115,18 +121,26 @@ The project includes a comprehensive 17-test suite in [`tests/Crowdfunding_test.
 
 ---
 
-## ⛽ 6. Gas Measurement & Optimization Summary
+## ⛽ 6. Gas Measurement & Optimization Summary (2-Version Benchmark)
 
-By combining **13 Custom Errors**, **Solidity Compiler Optimizer (`runs = 200`)**, **Storage Pointer Caching**, and **EIP-3529 Storage Refunds**, the contract achieves significant gas savings:
+We benchmarked **two versions** of the smart contract on the EVM (`solc 0.8.26`, `evmVersion: paris`):
+- **Version 1 (Unoptimized Baseline)**: Uses `require(..., "string")` revert messages, repeated `campaigns[campaignId]` storage lookups, and Solidity optimizer disabled.
+- **Version 2 (Optimized — `contracts/Crowdfunding.sol`)**: Replaces all revert strings with **13 Custom Errors**, caches the storage pointer (`Campaign storage campaign = campaigns[campaignId]`) and stack variables (`uint256 payoutAmount`), and enables Solidity optimizer (`runs = 200`).
 
-| Metric | Unoptimized | Optimized (`runs=200` + `Custom Errors`) | Savings (Delta) |
+| Operation / Metric | Version 1 (Unoptimized) | Version 2 (Optimized) | Gas Saved (Delta) |
 | :--- | :---: | :---: | :---: |
-| **Init Bytecode Size** | `5,051 bytes` | `2,927 bytes` | **-42.05% (-2,124 bytes)** |
-| **Deployment Gas Cost** | `1,119,858 gas` | `657,410 gas` | **-41.30% (-462,448 gas)** |
-| **`createCampaign`** | — | `~124,708 gas` | Initializes 4 storage slots + emits Event |
-| **`contribute` (1st / 2nd+ time)** | — | `~68,450 gas` / `~51,350 gas` | Saves `17,100 gas` on repeat contributions (warm `SSTORE`) |
-| **`withdraw`** | — | `~43,820 gas` | Protected by `nonReentrant` + safe `.call` transfer |
-| **`claimRefund`** | — | `~39,240 gas` | Receives `4,800 gas` refund (EIP-3529) when clearing slot to `0` |
+| **Init Bytecode Size** | `6,488 bytes` | `2,927 bytes` | **-3,561 bytes (-54.89%)** |
+| **Deploy (Execution Gas)** | `1,313,256 gas` | `600,919 gas` | **-712,337 gas (-54.24%)** |
+| **`createCampaign`** *(Tx / Exec)* | `118,121` / `96,717` gas | `117,112` / `95,708` gas | **-1,009 gas** |
+| **`contribute` (1st time)** *(Tx / Exec)* | `67,428` / `46,236` gas | `66,645` / `45,453` gas | **-783 gas** |
+| **`contribute` (2nd time)** *(Tx / Exec)* | `25,628` / `4,436` gas | `24,845` / `3,653` gas | **-783 gas (-17.65% exec)** |
+| **`withdraw`** *(Tx / Exec)* | `56,619` / `35,427` gas | `54,393` / `33,201` gas | **-2,226 gas (-6.28% exec)** |
+| **`claimRefund`** *(Tx / Exec)* | `28,196` / `14,040` gas | `27,394` / `13,038` gas | **-802 gas (-7.14% exec)** |
+| **Revert (`NotCreator`)** *(Tx / Exec)* | `22,660` / `1,468` gas | `22,227` / `1,035` gas | **-433 gas (-29.50% exec)** |
+
+### Key Optimization Explained
+1. **Custom Errors instead of `require` Strings**: Traditional `require(..., "long string")` embeds ASCII error strings directly into contract bytecode and allocates memory dynamically on revert. Replacing them with 4-byte selector **Custom Errors** (`error NotCreator();`) cuts bytecode size by **54.89%**, deployment gas by **54.24%**, and revert execution gas by **29.50%**.
+2. **Storage Pointer & Stack Caching**: Assigning `Campaign storage campaign = campaigns[campaignId]` once per function avoids repeated `campaigns.length` bounds checks and `keccak256` slot calculations, saving **2,226 gas** in `withdraw` and **783 gas** per `contribute` call.
 
 ---
 
